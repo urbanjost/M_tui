@@ -1,0 +1,10 @@
+name = "M_tui"
+version = "0.1.0"
+license = "MIT"
+author = "John S. Urban"
+description = "CDC NOS CCL/TDU-style automatic TUI builder for M_CLI2 using M_boxes"
+
+[dependencies]
+   M_CLI2  = { git = "https://github.com/urbanjost/M_CLI2" }
+   #M_boxes = { git = "https://github.com/urbanjost/M_boxes" }
+   M_boxes = { path = "../M_boxes" }
