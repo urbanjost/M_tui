@@ -66,7 +66,7 @@ contains
       call assert_true(size(meta) == 2, 'meta should include profile + unnamed')
       call assert_true(trim(meta(2)%arg) == 'unnamed', 'last slot should be unnamed')
       call assert_true(meta(2)%init_val == 'target_a target_b', &
-                       'subcommand verb should be stripped from unnamed field')
+                       'subcommand verb should be stripped from unnamed field ['//meta(2)%init_val//']')
    end subroutine test_subcommand_unnamed_handling
 
    subroutine test_help_directives_and_sorting()
