@@ -27,6 +27,7 @@ module M_tui
    type(arg_meta_t), allocatable, save   :: meta(:)
    character(len=256), allocatable, save :: clean_help(:)
    character(len=:), allocatable, save   :: base_cmd
+   character(len=:), allocatable, save   :: saved_subcmd
    logical, save                         :: structured_help = .false.
    logical, save                         :: show_help       = .false.
    logical, save                         :: show_more_btns  = .false.
@@ -42,9 +43,9 @@ contains
    subroutine cli2_tui_menu(spec)
       type(cli_spec_t), intent(inout) :: spec
 
-      integer :: i, k, n_total, exit_stat, btn_r, help_h, form_bot, vis_slots
-      character(len=:), allocatable :: raw_val
-      character(len=256) :: shell_cmd
+      integer                             :: i, k, n_total, exit_stat, btn_r, help_h, form_bot, vis_slots
+      character(len=:), allocatable       :: raw_val
+      character(len=256)                  :: shell_cmd
 
       if (.not. allocated(spec%args)) return
       n_total = size(spec%args)
@@ -112,7 +113,15 @@ contains
          k = meta(i)%spec_idx
          if (k == 0) then
             raw_val = scr%get_value('unnamed')
-            call split_tokens(raw_val, spec%unnamed)
+            if (len(saved_subcmd) > 0) then
+               if (len_trim(raw_val) > 0) then
+                  call split_tokens(saved_subcmd // ' ' // trim(raw_val), spec%unnamed)
+               else
+                  call split_tokens(saved_subcmd, spec%unnamed)
+               end if
+            else
+               call split_tokens(raw_val, spec%unnamed)
+            end if
          else if (len_trim(meta(i)%choices) > 0) then
             raw_val = trim(scr%get_selected_text(trim(meta(i)%arg)))
             if (meta(i)%ftype == TYPE_STR) then
@@ -136,7 +145,7 @@ contains
 
    subroutine init_metadata(spec)
       type(cli_spec_t), intent(in) :: spec
-      integer :: i, n_total
+      integer :: i, n_total, sp, u_start
       character(len=:), allocatable :: key, s
 
       n_total = size(spec%args)
@@ -153,10 +162,10 @@ contains
          s = trim(adjustl(spec%args(i)%val))
          meta(i)%init_val = s
          if (spec%args(i)%kind == 'S' .or. &
-            (len(s) >= 2 .and. s(1:1) == '"' .and. s(len(s):len(s)) == '"')) then
+             (len(s) >= 2 .and. s(1:1) == '"' .and. s(len(s):len(s)) == '"')) then
             meta(i)%ftype = TYPE_STR
          else if (spec%args(i)%kind == 'L' .or. &
-            s == 'T' .or. s == 'F' .or. s == 't' .or. s == 'f') then
+                  s == 'T' .or. s == 'F' .or. s == 't' .or. s == 'f') then
             meta(i)%ftype = TYPE_BOOL
          else
             meta(i)%ftype = TYPE_NUM
@@ -169,8 +178,19 @@ contains
       meta(n_total + 1)%label    = 'unnamed'
       meta(n_total + 1)%order    = 9999
       meta(n_total + 1)%ftype    = TYPE_STR
-      if (allocated(spec%unnamed) .and. size(spec%unnamed) > 0) then
-         meta(n_total + 1)%init_val = join_tokens(spec%unnamed)
+
+      saved_subcmd = ''
+      u_start = 1
+      sp = index(trim(base_cmd), ' ')
+      if (sp > 0) then
+         saved_subcmd = trim(adjustl(base_cmd(sp+1:)))
+         if (allocated(spec%unnamed) .and. size(spec%unnamed) > 0) then
+            if (trim(spec%unnamed(1)) == saved_subcmd) u_start = 2
+         end if
+      end if
+
+      if (allocated(spec%unnamed) .and. size(spec%unnamed) >= u_start) then
+         meta(n_total + 1)%init_val = join_tokens(spec%unnamed(u_start:))
       else
          meta(n_total + 1)%init_val = ''
       end if
