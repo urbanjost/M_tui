@@ -2,25 +2,24 @@
 
 ![tui snapshot](docs/images/250px-Tui_adult_and_young.jpg)
 
-An interactive Terminal User Interface (TUI) menu
-backend for [`M_CLI2`](https://github.com), powered by
-[`M_boxes`](https://github.com).
+An interactive Terminal User Interface (TUI) panel
+backend for [`M_CLI2`](https://github.com/urbanjost/M_CLI2)
 
 Automatically generate a TUI (Terminal User Interface) based on a command
 line defined using the CLI(Command Line Interface) parser M_CLI2 by
-calling the TUI builder module M_boxes.
+calling the TUI builder module [M_boxes](https://github.com/urbanjost/M_boxes).
 
 By adding as few as two lines to any program using M_CLI2 you can create
 a TUI interface to a command-line tool that lets users pass `-?` or
 `--post` on the command line to inspect, edit, and launch commands from
 a full-screen, keyboard and mouse-driven terminal panel -— including
-subcommand programs like [`fpm`](https://github.com).
+subcommand programs like the Fortran Package Manager[`fpm`].
 
-If you take advantage of state and option specifications you can imbed
-in the help text you can make the help text context-sensitive and apply
-specific attributes to your input files including supressing them from the
-TUI, making them "secret" so only asterisks appear as you enter data, ...
-
+If you take advantage of state and option specifications which can be
+imbedded in the help text you can make the help text context-sensitive
+and apply specific attributes to your input files including supressing
+them from the TUI, making them "secret" so only asterisks appear as you
+enter data, ...
 
 ## Features
 
