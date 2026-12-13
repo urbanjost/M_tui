@@ -5,6 +5,20 @@ module M_tui
    implicit none
    private
    public :: cli2_tui_menu
+   !-----------------------------------------------------------------------
+   !> (Non-Interactive CI Unit Tests)
+   ! To make internal helpers testable without requiring an interactive TTY
+   ! in CI, expose |parse_help_and_metadata|, |sort_metadata_by_order|, |
+   ! split_tokens|, |join_tokens|, |init_metadata|, |meta|, |clean_help|, and
+   ! |base_cmd| cleanly (or via a |private| default with selective |public|
+   ! exports in |M_tui.f90|): 
+   !
+   ! Add to M_tui.f90 public list for unit testing, not for user usage:
+   !
+   public :: init_metadata, parse_help_and_metadata, &
+             sort_metadata_by_order, split_tokens, join_tokens, &
+             meta, clean_help, base_cmd
+   !------------------------------------------------------------------------
 
    integer, parameter :: TYPE_BOOL = 1, TYPE_STR = 2, TYPE_NUM = 3
 
@@ -143,58 +157,58 @@ contains
       end do
    end subroutine cli2_tui_menu
 
-   subroutine init_metadata(spec)
-      type(cli_spec_t), intent(in) :: spec
-      integer :: i, n_total, sp, u_start
-      character(len=:), allocatable :: key, s
+    subroutine init_metadata(spec)
+       type(cli_spec_t), intent(in) :: spec
+       integer :: i, n_total, sp, u_start
+       character(len=:), allocatable :: key, s
 
-      n_total = size(spec%args)
-      if (allocated(meta)) deallocate(meta)
-      allocate(meta(n_total + 1))
+       n_total = size(spec%args)
+       if (allocated(meta)) deallocate(meta)
+       allocate(meta(n_total + 1))
 
-      do i = 1, n_total
-         key = trim(spec%args(i)%name)
-         meta(i)%spec_idx = i
-         meta(i)%arg      = key
-         meta(i)%label    = key
-         meta(i)%order    = 1000 + i
+       do i = 1, n_total
+          key = trim(spec%args(i)%name)
+          meta(i)%spec_idx = i
+          meta(i)%arg      = key
+          meta(i)%label    = key
+          meta(i)%order    = 1000 + i
 
-         s = trim(adjustl(spec%args(i)%val))
-         meta(i)%init_val = s
-         if (spec%args(i)%kind == 'S' .or. &
-             (len(s) >= 2 .and. s(1:1) == '"' .and. s(len(s):len(s)) == '"')) then
-            meta(i)%ftype = TYPE_STR
-         else if (spec%args(i)%kind == 'L' .or. &
-                  s == 'T' .or. s == 'F' .or. s == 't' .or. s == 'f') then
-            meta(i)%ftype = TYPE_BOOL
-         else
-            meta(i)%ftype = TYPE_NUM
-         end if
-      end do
+          s = trim(adjustl(spec%args(i)%val))
+          meta(i)%init_val = s
+          if (spec%args(i)%kind == 'S' .or. &
+              (len(s) >= 2 .and. s(1:1) == '"' .and. s(len(s):len(s)) == '"')) then
+             meta(i)%ftype = TYPE_STR
+          else if (spec%args(i)%kind == 'L' .or. &
+                   s == 'T' .or. s == 'F' .or. s == 't' .or. s == 'f') then
+             meta(i)%ftype = TYPE_BOOL
+          else
+             meta(i)%ftype = TYPE_NUM
+          end if
+       end do
 
-      ! Append positional 'unnamed' entry (customizable via .help unnamed ...)
-      meta(n_total + 1)%spec_idx = 0
-      meta(n_total + 1)%arg      = 'unnamed'
-      meta(n_total + 1)%label    = 'unnamed'
-      meta(n_total + 1)%order    = 9999
-      meta(n_total + 1)%ftype    = TYPE_STR
+       ! Append positional 'unnamed' entry (customizable via .help unnamed ...)
+       meta(n_total + 1)%spec_idx = 0
+       meta(n_total + 1)%arg      = 'unnamed'
+       meta(n_total + 1)%label    = 'unnamed'
+       meta(n_total + 1)%order    = 9999
+       meta(n_total + 1)%ftype    = TYPE_STR
 
-      saved_subcmd = ''
-      u_start = 1
-      sp = index(trim(base_cmd), ' ')
-      if (sp > 0) then
-         saved_subcmd = trim(adjustl(base_cmd(sp+1:)))
-         if (allocated(spec%unnamed) .and. size(spec%unnamed) > 0) then
-            if (trim(spec%unnamed(1)) == saved_subcmd) u_start = 2
-         end if
-      end if
+       saved_subcmd = ''
+       u_start = 1
+       sp = index(trim(base_cmd), ' ')
+       if (sp > 0) then
+          saved_subcmd = trim(adjustl(base_cmd(sp+1:)))
+          if (allocated(spec%unnamed) .and. size(spec%unnamed) > 0) then
+             if (trim(spec%unnamed(1)) == saved_subcmd) u_start = 2
+          end if
+       end if
 
-      if (allocated(spec%unnamed) .and. size(spec%unnamed) >= u_start) then
-         meta(n_total + 1)%init_val = join_tokens(spec%unnamed(u_start:))
-      else
-         meta(n_total + 1)%init_val = ''
-      end if
-   end subroutine init_metadata
+       if (allocated(spec%unnamed) .and. size(spec%unnamed) >= u_start) then
+          meta(n_total + 1)%init_val = join_tokens(spec%unnamed(u_start:))
+       else
+          meta(n_total + 1)%init_val = ''
+       end if
+    end subroutine init_metadata
 
    subroutine parse_help_and_metadata(help)
       character(len=*), intent(in) :: help(:)
@@ -738,11 +752,11 @@ contains
       res = ''
       do i = 1, size(arr)
          if (len_trim(arr(i)) == 0) cycle
-         if (len(res) > 0) res = res // ' '
+         if (len_trim(res) > 0) res = trim(res) // ' '
          if (index(trim(arr(i)), ' ') > 0) then
-            res = res // '"' // trim(arr(i)) // '"'
+            res = trim(res) // '"' // trim(arr(i)) // '"'
          else
-            res = res // trim(arr(i))
+            res = trim(res) // trim(arr(i))
          end if
       end do
    end function join_tokens

@@ -1,101 +1,134 @@
-# WORK IN PROGRESS!
-# WORK IN PROGRESS!
-# WORK IN PROGRESS!
-# WORK IN PROGRESS!
-
 # M_tui
 
 ![tui snapshot](docs/images/250px-Tui_adult_and_young.jpg)
 
-Automatically generate a TUI (Terminal User Interface) based on a command
-line defined using the CLI parser M_CLI2 by calling the TUI builder module
-M_boxes.
+An interactive Terminal User Interface (TUI) menu
+backend for [`M_CLI2`](https://github.com), powered by
+[`M_boxes`](https://github.com).
 
-By adding as few as three lines to a program using M_CLI2 you can add a
-TUI interface to a command-line tool. If you take advantage of state and
-option specifications you can imbed in the help text you can make the
-help text context-sensitive and apply specific attributes to your input
-files including supressing them from the TUI, making them "secret" so only
-asterisks appear as you enter data, ...
+Automatically generate a TUI (Terminal User Interface) based on a command
+line defined using the CLI(Command Line Interface) parser M_CLI2 by
+calling the TUI builder module M_boxes.
+
+By adding as few as two lines to any program using M_CLI2 you can create
+a TUI interface to a command-line tool that lets users pass `-?` or
+`--post` on the command line to inspect, edit, and launch commands from
+a full-screen, keyboard and mouse-driven terminal panel -— including
+subcommand programs like [`fpm`](https://github.com).
+
+If you take advantage of state and option specifications you can imbed
+in the help text you can make the help text context-sensitive and apply
+specific attributes to your input files including supressing them from the
+TUI, making them "secret" so only asterisks appear as you enter data, ...
+
 
 ## Features
 
-* **Full UTF-8 Support**: Internal `ISO_10646` (`kind=4`) representation
-with standard-conforming `utf8_to_ucs4` and `ucs4_to_utf8` converters—no
-compiler-specific charset flags required.
+* **Drop-in `M_CLI2` integration**: Register `cli2_tui_menu` via `call
+  set_menu(cli2_tui_menu)` before calling `set_args(...)`. No changes to
+  existing `iget`, `rget`, `sget`, `lget`, or `unnamed` calls are required.
 
-* **Viewport & Input Scrolling**: Automatic focus-following viewport
-panning (`PageUp`/`PageDown`/wheel) for forms larger than the terminal,
-plus horizontal panning (`◂`/`▸`) in input boxes and word-aligned
-wrapping in text boxes and logs.
+* **Automatic widget mapping**: Maps `M_CLI2` prototypes to checkboxes
+  (`L`), dropdown selectors (`choices="..."`), masked password fields
+  (`secret=T`), read-only fields (`readonly=T`), text/numeric inputs,
+  and a positional `unnamed` field.
 
-* **Flicker-Free Diff Rendering & ANSI Capture**: Cell-by-cell terminal
-updates plus `screen%dump_ansi("<FILE>.ansi")` for SVG/HTML conversion
-(`ansi2html`).
+* **Optional `.help` metadata directives**: Enrich your existing
+  `help_text` array with namelist-style `.help` directives (`label`,
+  `description`, `choices`, `order`, `secret`, `readonly`, `hide`). `.help`
+  lines are automatically hidden from standard `--help` output.
 
-* **Mouse & Resize Support**: SGR extended mouse clicks/scroll wheel
-(`\e[?1006h`) and `SIGWINCH` / Windows console resize handling.
+* **Live command preview**: Displays the active program/subcommand and
+  composed command line on Row 1 as values change.
 
-* **Switching to Plain Terminal Mode**: A button allows you to
-temporarily exit the TUI mode, enter Plain Terminal Mode and then
-return to the TUI with input fields restored to their state before
-entering Plain Terminal mode.
+* **Smart Help & 80-column action bar**: Automatically displays your
+  manual below the form when parameters fit on screen (or collapses it
+  when parameters overflow), with a `[ Help ]` toggle and a `[ More ]`
+  bar for `[ Color ]`, `[ Shell ]`, and `[ Capture ]`.
 
-## Quick Start with `fpm`
+* **Terminal-theme friendly**: Supports live color/monochrome toggling
+  (`[ Color ]` or `Ctrl+L`) and honors the `NO_COLOR` and `M_BOXES_MONO`
+  environment variables.
+
+## Quick Start
 
 Add `M_tui` to your `fpm.toml`:
 
 ```toml
 [dependencies]
-M_boxes = { git = "https://github.com/urbanjost/M_boxes" }
+M_tui  = { git = "https://github.com" }
+M_CLI2 = { git = "https://github.com" }
 ```
 
-### Example
+In your program, register `cli2_tui_menu` before `set_args()`:
 
 ```fortran
-program demo_tui
-   use M_CLI2, only : set_args, set_menu, iget, rget, sget, lget
+program my_app
+   use M_CLI2, only : set_args, set_menu, sget, iget, lget
    use M_tui,  only : cli2_tui_menu
    implicit none
 
-   ! help text with embellishments provided by embeeded ".help" directives:
-   character(len=80), parameter :: help_text(*) = [ &
-      '.help infile order=1 description="Input mesh deck"                      ', &
-      'Path to the input mesh file to read before starting the solver.         ', &
-      '                                                                        ', &
-      '.help iter order=2 description="Max solver iterations"                  ', &
-      'Maximum number of iterations before stopping.                           ', &
-      '                                                                        ', &
-      '.help scheme order=3 choices="Upwind,Central,QUICK" description="Scheme"', &
-      'Spatial discretization scheme for convective fluxes.                    ', &
-      '                                                                        ', &
-      '.help token order=4 secret=T description="Cluster API token"            ', &
-      'Authentication token for remote job submission (masked in TUI).         ', &
-      '                                                                        ', &
-      '.help verbose order=5 description="Enable verbose logging"              ', &
-      'Print per-iteration residuals to stdout.                                '  &
-   ]
-
-   ! activate automatic TUI genertion
    call set_menu(cli2_tui_menu)
+   call set_args('--name "world" --count 3 --upper F')
 
-   ! define command prototype as usual with M_CLI2
-   call set_args('--infile "airfoil.msh" --iter 500 --scheme "Upwind" --token "s3cr3t"', &
-                 help_text=help_text)
-
-   ! show the results
-   print *, 'Infile :', trim(sget('infile'))
-   print *, 'Iter   :', iget('iter')
-   print *, 'Scheme :', trim(sget('scheme'))
-   print *, 'Verbose:', lget('verbose')
-end program demo_tui
+   print *, trim(sget('name')), iget('count'), lget('upper')
+end program my_app
 ```
-
-## Running Examples and Tests
 
 ```bash
-fpm run --example '*'
+fpm run -- -?
 ```
+
+Try the included examples:
+
+```bash
+fpm run --example demo_tui -- -?
+fpm run --example demo_subcommands -- build -?
+```
+
+## `.help` Directives
+
+Lines in your `M_CLI2` `help_text(:)` array starting with `.help`
+customize how arguments appear in the TUI while remaining hidden from
+`--help`:
+
+```fortran
+help_text = [character(len=80) :: &
+   '.help arg="mode" label="Execution Mode" order=10 &', &
+   '  choices="fast,balanced,accurate" &', &
+   '  description="Solver precision and speed trade-off"', &
+   '   --mode MODE    Selects fast, balanced, or accurate.' &
+]
+```
+
+| Key | Type | Description |
+| :--- | :--- | :--- |
+| `arg` | `character` | `M_CLI2` keyword name (or `"unnamed"` for positional arguments). |
+| `label` | `character` | Human-friendly widget title shown in the form. |
+| `description` | `character` | One-line hint shown in the status bar when the field is focused. |
+| `choices` | `character` | Comma-separated list of values to render a dropdown selector. |
+| `order` | `integer` | Sort weight controlling top-to-bottom display order (default `1000+i`, `unnamed` is `9999`). |
+| `secret` | `logical` | Mask input characters with `*` (`secret=T`). |
+| `readonly` | `logical` | Display value as non-editable (`readonly=T`). |
+| `hide` | `logical` | Omit the parameter from the TUI form (`hide=T`). |
+
+## Controls & Environment Variables
+
+### Navigation & Actions
+* **`Tab` / `Shift-Tab`**: Cycle forward/backward across parameters, Help pane, and visible action buttons.
+* **`Up` / `Down` Arrows**: Move between parameters (stopping at the top/bottom of the parameter list) or scroll options/help text inside dropdowns and the Help pane.
+* **`PgUp` / `PgDn` / Mouse Wheel**: Scroll the parameter list or Help manual.
+* **`Enter` / `Space`**: Toggle checkboxes, open/select dropdown items, or activate buttons.
+* **`[ Run ]`**: Apply edited values and continue running the program.
+* **`[ Stop ]` / `Esc` / `Ctrl+Q`**: Abort the program without running.
+* **`[ Help ]` / `[ Help Prev ]` / `[ Help Next ]`**: Toggle or page through the Help manual.
+* **`[ More ]` -> `[ Color ]` / `Ctrl+L`**: Toggle between color and monochrome (`NO_COLOR`) rendering.
+* **`[ More ]` -> `[ Shell ]`**: Run an interactive shell command or subshell and return to the TUI.
+* **`[ More ]` -> `[ Capture ]` / `Ctrl+S`**: Save a numbered ANSI screenshot (`tui_capture_001.ansi`).
+
+### Environment Variables
+* **`NO_COLOR`** or **`M_BOXES_MONO`**: When set (non-empty), starts the TUI in monochrome mode using bold and inverse attributes only.
+##############################################################
 ### Acknowledgments
   + John S. Urban
   + *Google Gemini*
