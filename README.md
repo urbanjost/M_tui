@@ -127,7 +127,7 @@ help_text = [character(len=80) :: &
 
 ### Environment Variables
 * **`NO_COLOR`** or **`M_BOXES_MONO`**: When set (non-empty), starts the TUI in monochrome mode using bold and inverse attributes only.
-##############################################################
+
 ### Acknowledgments
   + John S. Urban
   + *Google Gemini*
