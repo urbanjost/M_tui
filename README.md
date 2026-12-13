@@ -1,3 +1,8 @@
+# WORK IN PROGRESS!
+# WORK IN PROGRESS!
+# WORK IN PROGRESS!
+# WORK IN PROGRESS!
+
 # M_tui
 
 ![tui snapshot](docs/images/250px-Tui_adult_and_young.jpg)
@@ -92,7 +97,6 @@ end program demo_tui
 fpm run --example '*'
 ```
 ### Acknowledgments
-   o John S. Urban
-   o *Google Gemini* — Assistance with debugging, and particularly with updating
-     the OOP structure and template pattern rendering as adopted from M_fixedform.
+  + John S. Urban
+  + *Google Gemini*
 ---
