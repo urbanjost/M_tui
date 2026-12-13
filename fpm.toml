@@ -8,3 +8,13 @@ description = "CDC NOS CCL/TDU-style automatic TUI builder for M_CLI2 using M_bo
    M_CLI2  = { git = "https://github.com/urbanjost/M_CLI2" }
    M_boxes = { git = "https://github.com/urbanjost/M_boxes" }
    #M_boxes = { path = "../M_boxes" }
+
+[[example]]
+   name = "demo_tui"
+   source-dir = "example"
+   main = "demo_tui.f90"
+
+[[example]]
+   name = "demo_subcommands"
+   source-dir = "example"
+   main = "demo_subcommands.f90"
