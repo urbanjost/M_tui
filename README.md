@@ -21,6 +21,8 @@ and apply specific attributes to your input files including supressing
 them from the TUI, making them "secret" so only asterisks appear as you
 enter data, ...
 
+![demo_tui screenshot](docs/images/demo_tui.png)
+
 ## Features
 
 * **Drop-in `M_CLI2` integration**: Register `cli2_tui_menu` via `call
