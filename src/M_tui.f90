@@ -1,5 +1,6 @@
 module M_tui
    use, intrinsic :: iso_fortran_env, only : output_unit, input_unit
+   use, intrinsic :: iso_c_binding, only : c_int
    use M_CLI2, only : cli_spec_t
    use M_boxes
    implicit none
@@ -58,6 +59,7 @@ contains
       type(cli_spec_t), intent(inout) :: spec
 
       integer                             :: i, k, n_total, exit_stat, btn_r, help_h, form_bot, vis_slots
+      integer(c_int)                      :: tr, tc
       character(len=:), allocatable       :: raw_val
       character(len=256)                  :: shell_cmd
 
@@ -84,6 +86,9 @@ contains
       abort_program  = .false.
 
       scr = screen_t()
+      call get_term_size(tr, tc)
+      if (tr > 0) scr%term_rows = int(tr)
+      if (tc > 0) scr%term_cols = int(tc)
       scr%on_resize => layout_widgets
       scr%on_key    => on_tui_key
       scr%on_wheel  => on_tui_wheel
@@ -127,11 +132,15 @@ contains
          k = meta(i)%spec_idx
          if (k == 0) then
             raw_val = scr%get_value('unnamed')
-            if (len(saved_subcmd) > 0) then
-               if (len_trim(raw_val) > 0) then
-                  call split_tokens(saved_subcmd // ' ' // trim(raw_val), spec%unnamed)
+            if (allocated(saved_subcmd)) then
+               if (len(saved_subcmd) > 0) then
+                  if (len_trim(raw_val) > 0) then
+                     call split_tokens(saved_subcmd // ' ' // trim(raw_val), spec%unnamed)
+                  else
+                     call split_tokens(saved_subcmd, spec%unnamed)
+                  end if
                else
-                  call split_tokens(saved_subcmd, spec%unnamed)
+                  call split_tokens(raw_val, spec%unnamed)
                end if
             else
                call split_tokens(raw_val, spec%unnamed)
@@ -139,7 +148,7 @@ contains
          else if (len_trim(meta(i)%choices) > 0) then
             raw_val = trim(scr%get_selected_text(trim(meta(i)%arg)))
             if (meta(i)%ftype == TYPE_STR) then
-               spec%args(k)%val = '"' // raw_val // '"'
+               spec%args(k)%val = quote_cli_str(raw_val)
             else
                spec%args(k)%val = raw_val
             end if
@@ -148,7 +157,7 @@ contains
          else if (meta(i)%ftype == TYPE_STR) then
             raw_val = scr%get_value(trim(meta(i)%arg))
             if (len_trim(raw_val) == 0) raw_val = ' '
-            spec%args(k)%val = '"' // raw_val // '"'
+            spec%args(k)%val = quote_cli_str(raw_val)
          else
             raw_val = trim(scr%get_value(trim(meta(i)%arg)))
             if (len(raw_val) == 0) raw_val = '0'
@@ -156,6 +165,40 @@ contains
          end if
       end do
    end subroutine cli2_tui_menu
+
+   subroutine sync_help_to_focused()
+      integer :: fidx, hidx, m, target_line
+      character(len=:), allocatable :: active_id
+
+      fidx = scr%focused_idx
+      if (fidx < 1 .or. fidx > size(scr%widgets)) return
+
+      if (fidx <= n_form_widgets) then
+         call layout_widgets(scr%term_rows, scr%term_cols)
+      else
+         call update_cmd_preview()
+         call update_desc_box()
+      end if
+
+      active_id = ucs4_to_utf8(scr%widgets(fidx)%item%id)
+      target_line = 0
+      do m = 1, size(meta)
+         if (trim(meta(m)%arg) == trim(active_id)) then
+            target_line = meta(m)%help_line
+            exit
+         end if
+      end do
+
+      if (structured_help .and. show_help .and. target_line > 0) then
+         hidx = scr%find_idx('/help/')
+         if (hidx > 0) then
+            select type (lg => scr%widgets(hidx)%item)
+             type is (textlog_t)
+               lg%scroll_offset = max(0, target_line - 1)
+            end select
+         end if
+      end if
+   end subroutine sync_help_to_focused
 
    subroutine init_metadata(spec)
       type(cli_spec_t), intent(in) :: spec
@@ -509,43 +552,37 @@ contains
          end associate
       end do
       call update_cmd_preview()
+      call update_desc_box()
    end subroutine layout_widgets
 
-   subroutine sync_help_to_focused()
-      integer :: fidx, hidx, didx, m, target_line
+   subroutine update_desc_box()
+      integer :: fidx, didx, m
       character(len=:), allocatable :: active_id, desc_txt
       character(len=32) :: page_tag
 
+      desc_txt = ''
       fidx = scr%focused_idx
-      if (fidx < 1 .or. fidx > size(scr%widgets)) return
-
-      if (fidx <= n_form_widgets) then
-         call layout_widgets(scr%term_rows, scr%term_cols)
-      else
-         call update_cmd_preview()
+      if (fidx >= 1 .and. fidx <= size(scr%widgets)) then
+         active_id = ucs4_to_utf8(scr%widgets(fidx)%item%id)
+         do m = 1, size(meta)
+            if (trim(meta(m)%arg) == trim(active_id)) then
+               if (len_trim(meta(m)%description) > 0) then
+                  desc_txt = trim(meta(m)%label) // ': ' // trim(meta(m)%description)
+               else
+                  desc_txt = trim(meta(m)%label)
+               end if
+               exit
+            end if
+         end do
       end if
 
-      active_id = ucs4_to_utf8(scr%widgets(fidx)%item%id)
-      target_line = 0
-      desc_txt = ''
-      do m = 1, size(meta)
-         if (trim(meta(m)%arg) == trim(active_id)) then
-            target_line = meta(m)%help_line
-            if (len_trim(meta(m)%description) > 0) then
-
-               desc_txt = trim(meta(m)%label) // ': ' // trim(meta(m)%description)
-            else
-               desc_txt = trim(meta(m)%label)
-            end if
-            exit
-         end if
-      end do
       if (n_form_widgets > last_vis_slots) then
          write(page_tag, '(" [", I0, "-", I0, "/", I0, "]")') &
             form_scroll + 1, min(n_form_widgets, form_scroll + last_vis_slots), &
             n_form_widgets
          desc_txt = desc_txt // trim(page_tag)
       end if
+
       didx = scr%find_idx('/desc/')
       if (didx > 0) then
          select type (tb => scr%widgets(didx)%item)
@@ -553,17 +590,7 @@ contains
             call tb%set_text(desc_txt)
          end select
       end if
-      if (structured_help .and. show_help .and. target_line > 0) then
-         hidx = scr%find_idx('/help/')
-         if (hidx > 0) then
-            select type (lg => scr%widgets(hidx)%item)
-             type is (textlog_t)
-               lg%scroll_offset = max(0, target_line - 1)
-            end select
-         end if
-      end if
-   end subroutine sync_help_to_focused
-
+   end subroutine update_desc_box
 
    subroutine on_tui_key(key_code, handled)
       integer, intent(in)  :: key_code
@@ -586,11 +613,21 @@ contains
    subroutine on_tui_wheel(row, col, delta, handled)
       integer, intent(in)  :: row, col, delta
       logical, intent(out) :: handled
-      integer :: max_scroll
+      integer :: max_scroll, first_vis, last_vis, target_idx
       handled = .false.
       if (row <= last_form_bot .and. n_form_widgets > last_vis_slots) then
          max_scroll = max(0, n_form_widgets - last_vis_slots)
          form_scroll = max(0, min(max_scroll, form_scroll + delta))
+         first_vis = form_scroll + 1
+         last_vis  = min(n_form_widgets, form_scroll + last_vis_slots)
+         if (scr%focused_idx >= 1 .and. scr%focused_idx <= n_form_widgets) then
+            if (scr%focused_idx < first_vis .or. scr%focused_idx > last_vis) then
+               target_idx = max(first_vis, min(last_vis, scr%focused_idx))
+               call scr%set_focus(target_idx)
+               handled = .true.
+               return
+            end if
+         end if
          call layout_widgets(scr%term_rows, scr%term_cols)
          handled = .true.
       end if
@@ -666,7 +703,7 @@ contains
       if (size(clean_help) == 0) return
       show_help = .not. show_help
       call layout_widgets(scr%term_rows, scr%term_cols)
-      if (show_help) call sync_help_to_focused()
+      call sync_help_to_focused()
    end subroutine on_help_toggle
 
    subroutine on_help_prev()
@@ -708,7 +745,7 @@ contains
             pos_val = trim(adjustl(scr%get_value('unnamed')))
          else if (len_trim(meta(i)%choices) > 0) then
             cur_val = trim(scr%get_selected_text(trim(meta(i)%arg)))
-            if (meta(i)%ftype == TYPE_STR) cur_val = '"' // cur_val // '"'
+            if (meta(i)%ftype == TYPE_STR) cur_val = quote_cli_str(cur_val)
             if (cur_val /= meta(i)%init_val) then
                cmd_str = cmd_str // ' --' // trim(meta(i)%arg) // ' ' // cur_val
             end if
@@ -724,7 +761,7 @@ contains
          else if (meta(i)%ftype == TYPE_STR) then
             cur_val = scr%get_value(trim(meta(i)%arg))
             if (len_trim(cur_val) == 0) cur_val = ' '
-            cur_val = '"' // cur_val // '"'
+            cur_val = quote_cli_str(cur_val)
             if (cur_val /= meta(i)%init_val) then
                cmd_str = cmd_str // ' --' // trim(meta(i)%arg) // ' ' // cur_val
             end if
@@ -802,5 +839,20 @@ contains
          arr(i) = trim(tmp(i))
       end do
    end subroutine split_tokens
+
+   pure function quote_cli_str(s) result(q)
+      character(len=*), intent(in) :: s
+      character(len=:), allocatable :: q
+      integer :: k
+      q = '"'
+      do k = 1, len(s)
+         if (s(k:k) == '"') then
+            q = q // '""'
+         else
+            q = q // s(k:k)
+         end if
+      end do
+      q = q // '"'
+   end function quote_cli_str
 
 end module M_tui

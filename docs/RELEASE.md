@@ -1,6 +1,6 @@
 Announcing M_tui: An Interactive Terminal UI for M_CLI2
 
-*M_tui* is now available on GitHub:[https://github.com/urbanjost/M_tui](https://github.com/urbanjost/M_tui)
+**M_tui** is now available on GitHub:[https://github.com/urbanjost/M_tui](https://github.com/urbanjost/M_tui)
 
 If you already use [M_CLI2](https://www.google.com/urbanjost/M_CLI2)
 to parse command-line arguments in your Fortran programs, adding __two
@@ -71,14 +71,13 @@ help_text = [character(len=80) :: &
   * *Full Keyboard & Mouse Support*: Navigate with **Tab** / **Shift-Tab**,
     **Up** / **Down** arrows, **PgUp** / **PgDn**, or the mouse wheel; click
     widgets and buttons directly.
-  * *Subcommand Aware*: Works seamlessly with **M_CLI2**'s **
-    get_subcommand()** (tested against **fpm**'s **build**, **run**, **test**, **
-    new**, and other subcommands).
-  * *Terminal-Theme Friendly*: Toggle between color and monochrome (**
-    [ More ]** -> **[ Color ]** or **Ctrl+L**), or set **NO_COLOR=1** / **
-    M_BOXES_MONO=1**.
-  * *Built-In Utilities*: Toggle or page through the command manual (**
-    [ Help ]**), drop into a subshell (**[ More ]** -> **[ Shell ]**), or
+  * *Subcommand Aware*: Works seamlessly with **M_CLI2**'s 
+    **get_subcommand()** (tested against **fpm**'s **build**, **run**, **test**,
+    **new**, and other subcommands).
+  * *Terminal-Theme Friendly*: Toggle between color and monochrome 
+    (**[ More ]** -> **[ Color ]** or **Ctrl+L**), or set **NO_COLOR=1** / **M_BOXES_MONO=1**.
+  * *Built-In Utilities*: Toggle or page through the command manual 
+    (**[ Help ]**), drop into a subshell (**[ More ]** -> **[ Shell ]**), or
     save ANSI screen captures (**[ More ]** -> **[ Capture ]** or **Ctrl+S**). 
 
 ### Try the Demos
