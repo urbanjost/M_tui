@@ -1,6 +1,12 @@
 # M_tui
 
 ![tui snapshot](docs/images/250px-Tui_adult_and_young.jpg)
+#### From Buller, W. L. "A History of the Birds of New Zealand. 2nd ed. (London, 1888)"
+<!-- 
+[A History of the Birds of New Zealand (eBook)](http://www.nzetc.org./tm/scholarly/tei-BulBird.html)
+From Buller, W. L. "A History of the Birds of New Zealand. 2nd ed. (London, 1888)"
+Out of Copyright worldwide
+-->
 
 An interactive Terminal User Interface (TUI) panel
 backend for [`M_CLI2`](https://github.com/urbanjost/M_CLI2)

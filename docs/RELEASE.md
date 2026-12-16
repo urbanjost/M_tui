@@ -19,16 +19,15 @@ constantly re-reading **--help** output.
 With **M_tui**, users can pass **-?** to inspect options, read contextual
 help, toggle checkboxes, pick from dropdown lists, enter positional
 arguments, watch the composed command line update live at the top of the
-screen, and launch the program with a "|[ Run ]|" button. 
+screen, and launch the program with a "[ Run ]" button. 
 
 ### Minimal Integration (2 Lines)
 
 No changes are needed to your existing **iget**, **rget**, **sget**,
 **lget**, or **unnamed** calls: 
 
-
 ```fortran
-|program my_app
+program my_app
    use M_CLI2, only : set_args, set_menu, sget, iget, lget
    use M_tui,  only : cli2_tui_menu
    implicit none
@@ -47,8 +46,7 @@ Remember if running the demo programs that in **fpm** command line options
 passed to the program are superceded by "--" at the end of the **fpm** options.
 Running an example as follows with **-?** in fpm opens the TUI: 
 ```bash
-|fpm run --example '*' -- -?
-```
+fpm run --example '*' -- -?
 
 ### Optional `.help` Metadata Directives
 
@@ -59,26 +57,32 @@ render in the TUI -- while keeping standard **--help** output clean:
 
 ```fortran
 help_text = [character(len=80) :: &
-   '.help arg="mode" label="Execution Mode" order=10 &', &
-   '  choices="fast,balanced,accurate" &', &
-   '  description="Solver precision and speed trade-off"', &
-   '   --mode MODE    Selects fast, balanced, or accurate.' &
+   '.help arg="mode" label="Execution Mode" order=10 &   ', &
+   '  choices="fast,balanced,accurate" &                 ', &
+   '  description="Solver precision and speed trade-off" ', &
+   '   --mode MODE    Selects fast, balanced, or accurate'  &
 ]
 ```
 
 ### Key Features & Controls
 
-  * *Full Keyboard & Mouse Support*: Navigate with **Tab** / **Shift-Tab**,
-    **Up** / **Down** arrows, **PgUp** / **PgDn**, or the mouse wheel; click
-    widgets and buttons directly.
-  * *Subcommand Aware*: Works seamlessly with **M_CLI2**'s 
-    **get_subcommand()** (tested against **fpm**'s **build**, **run**, **test**,
-    **new**, and other subcommands).
-  * *Terminal-Theme Friendly*: Toggle between color and monochrome 
-    (**[ More ]** -> **[ Color ]** or **Ctrl+L**), or set **NO_COLOR=1** / **M_BOXES_MONO=1**.
-  * *Built-In Utilities*: Toggle or page through the command manual 
-    (**[ Help ]**), drop into a subshell (**[ More ]** -> **[ Shell ]**), or
-    save ANSI screen captures (**[ More ]** -> **[ Capture ]** or **Ctrl+S**). 
+  * *Full Keyboard & Mouse Support*: 
+     + Navigate with **Tab** / **Shift-Tab**, **Up** / **Down** arrows,
+     + **PgUp** / **PgDn**, or the mouse wheel;i
+     + click widgets and buttons directly.
+  * *Subcommand Aware*: 
+     + Works seamlessly with **M_CLI2**'s 
+       **get_subcommand()** (tested against **fpm**'s **build**, **run**, **test**,
+       **new**, and other subcommands).
+  * *Terminal-Theme Friendly*: 
+     + Toggle between color and monochrome 
+       (button **[ More ]** -> **[ Color ]** or **Ctrl+L**), 
+       or set **NO_COLOR=1** / **M_BOXES_MONO=1**.
+
+  * *Built-In Utilities*: 
+     + Toggle or page through the command manual ** Help**
+     + drop into a subshell (button **[More]** -> **[Shell]**)
+     + save ANSI screen captures (button **[More]** -> **[Capture]** or **Ctrl+S**). 
 
 ### Try the Demos
 ```bash
