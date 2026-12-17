@@ -1,13 +1,16 @@
 module M_tui
    use, intrinsic :: iso_fortran_env, only : output_unit, input_unit, real64
    use, intrinsic :: iso_c_binding, only : c_int
-   use M_CLI2, only : cli_spec_t
+   use M_CLI2, only : cli_spec_t, sget, sgets, lget, unnamed
    use M_boxes
-   use M_keyboard, only : virtual_keyboard_input
-   use M_numpad,   only : virtual_number_input
+   use M_keyboard,   only : virtual_keyboard_input
+   use M_numpad,     only : virtual_number_input
+   use M_filepicker, only : virtual_file_input
+   use M_datepicker, only : virtual_date_input
    implicit none
    private
-   public :: cli2_tui_menu
+   public :: stdin_is_tty 
+   public :: cli2_tui_menu, cli2_tui_write_shell, cli2_tui_export_shell
    public :: init_metadata, parse_help_and_metadata, &
       sort_metadata_by_order, split_tokens, join_tokens, &
       meta, clean_help, base_cmd
@@ -21,11 +24,13 @@ module M_tui
       character(len=128)            :: description = ''
       character(len=256)            :: choices     = ''
       character(len=:), allocatable :: init_val
+      character(len=16)             :: widget_hint = ''
       integer                       :: order       = 9999
       integer                       :: help_line   = 1
       logical                       :: hide        = .false.
       logical                       :: secret      = .false.
       logical                       :: readonly    = .false.
+      logical                       :: is_array    = .false.
       integer                       :: ftype       = TYPE_NUM
    end type arg_meta_t
 
@@ -55,6 +60,8 @@ contains
       integer(c_int)                  :: tr, tc
       character(len=:), allocatable   :: raw_val
       character(len=256)              :: shell_cmd
+      integer                         :: tty_u, ios
+      logical                         :: opened_tty
 
       if (.not. allocated(spec%args)) return
       n_total = size(spec%args)
@@ -113,20 +120,41 @@ contains
          end if
 
          if (.not. want_shell) exit
+         opened_tty = .false.
+         open(newunit=tty_u, file='/dev/tty', status='old', action='read', iostat=ios)
+         if (ios /= 0) then
+            open(newunit=tty_u, file='CONIN$', status='old', action='read', iostat=ios)
+         end if
+         if (ios == 0) then
+            opened_tty = .true.
+         else
+            tty_u = input_unit
+         end if
 
          write(scr%ui_unit, '(A)', advance='no') &
             "Shell command (or ENTER for subshell): "
          flush(scr%ui_unit)
-         read(input_unit, '(A)') shell_cmd
+         read(tty_u, '(A)') shell_cmd
          if (len_trim(shell_cmd) == 0) shell_cmd = "${SHELL:-/bin/sh}"
-         call execute_command_line(trim(shell_cmd), wait=.true., exitstat=exit_stat)
+
+         ! Reconnect child shell to /dev/tty when stdout/stdin are redirected
+         if (scr%ui_unit /= output_unit) then
+            call execute_command_line(trim(shell_cmd) // ' </dev/tty >/dev/tty 2>&1', &
+               wait=.true., exitstat=exit_stat)
+         else
+            call execute_command_line(trim(shell_cmd), wait=.true., exitstat=exit_stat)
+         end if
+
          write(scr%ui_unit, '(/, A)', advance='no') &
             "Press ENTER to return to TUI..."
          flush(scr%ui_unit)
-         read(input_unit, '(A)')
+         read(tty_u, '(A)')
+         if (opened_tty) close(tty_u)
+
       end do
 
-      if (abort_program) stop 'Stopped by user from TUI'
+      ! Stopped by user from TUI
+      if (abort_program) stop 1
 
       do i = 1, size(meta)
          if (meta(i)%hide .or. meta(i)%readonly) cycle
@@ -218,6 +246,7 @@ contains
          meta(i)%arg      = key
          meta(i)%label    = key
          meta(i)%order    = 1000 + i
+         meta(i)%is_array = spec%args(i)%is_array
 
          s = trim(adjustl(spec%args(i)%val))
          meta(i)%init_val = s
@@ -262,10 +291,11 @@ contains
       character(len=64)             :: arg, label
       character(len=128)            :: description
       character(len=256)            :: choices
+      character(len=16)             :: type
       integer                       :: order
       logical                       :: hide, secret, readonly
       namelist /help_nml/ arg, label, description, choices, order, &
-         hide, secret, readonly
+         hide, secret, readonly, type
 
       structured_help = .false.
       if (allocated(clean_help)) deallocate(clean_help)
@@ -281,7 +311,7 @@ contains
       do i = 1, size(help)
          line = adjustl(help(i))
          if (index(line, '.help') == 1) then
-            arg = ''; label = ''; description = ''; choices = ''
+            arg = ''; label = ''; description = ''; choices = ''; type=''
             order = -1; hide = .false.; secret = .false.; readonly = .false.
 
             rest = adjustl(line(6:))
@@ -308,7 +338,9 @@ contains
                      if (len_trim(label) > 0)       meta(m)%label       = trim(label)
                      if (len_trim(description) > 0) meta(m)%description = trim(description)
                      if (len_trim(choices) > 0)     meta(m)%choices     = trim(choices)
+                     if (len_trim(type) > 0) meta(m)%widget_hint = trim(type)
                      if (order >= 0)                meta(m)%order       = order
+
                      meta(m)%hide      = hide
                      meta(m)%secret    = secret
                      meta(m)%readonly  = readonly
@@ -356,7 +388,6 @@ contains
       type(checkbox_t)               :: chk_box
       type(dropdown_t)               :: dd_box
       type(textlog_t)                :: hlp_log
-      type(button_t)                 :: btn
 
       n_form_widgets = 0
       do i = 1, size(meta)
@@ -574,6 +605,9 @@ contains
             call scr%set_focus(scr%focused_idx - 1)
          end if
          handled = .true.
+      else if (key_code == KEY_SLEFT .or. key_code == KEY_SRIGHT) then
+         call scroll_cmd_preview(merge(-10, 10, key_code == KEY_SLEFT))
+         handled = .true.
       else if (key_code == KEY_DOWN) then
          if (scr%focused_idx >= 1 .and. scr%focused_idx < n_form_widgets) then
             call scr%set_focus(scr%focused_idx + 1)
@@ -592,6 +626,11 @@ contains
       integer              :: max_scroll, first_vis, last_vis, target_idx
 
       handled = .false.
+      if (row == 1) then
+         call scroll_cmd_preview(delta * 6)
+         handled = .true.
+         return
+      end if
       if (row <= last_form_bot .and. n_form_widgets > last_vis_slots) then
          max_scroll = max(0, n_form_widgets - last_vis_slots)
          form_scroll = max(0, min(max_scroll, form_scroll + delta))
@@ -653,9 +692,9 @@ contains
    end subroutine on_more_toggle
 
    subroutine on_color_toggle()
-       global_monochrome = .not. global_monochrome
-       scr%monochrome = global_monochrome
-       if (allocated(scr%prev_buf%cells)) deallocate(scr%prev_buf%cells)
+      global_monochrome = .not. global_monochrome
+      scr%monochrome = global_monochrome
+      if (allocated(scr%prev_buf%cells)) deallocate(scr%prev_buf%cells)
    end subroutine on_color_toggle
 
    subroutine on_capture()
@@ -753,10 +792,15 @@ contains
       end do
       if (len_trim(pos_val) > 0) cmd_str = cmd_str // ' ' // pos_val
 
+
       select type (tb => scr%widgets(cidx)%item)
        type is (textbox_t)
          call tb%set_text(cmd_str)
+         ! so shrinking the command never leaves it scrolled past the end.
+         tb%scroll_offset = max(0, min(max(0, len(cmd_str) - tb%width), tb%scroll_offset))
       end select
+
+
    end subroutine update_cmd_preview
 
    pure function join_tokens(arr, start_idx) result(res)
@@ -900,7 +944,23 @@ contains
          select type (ib => scr%widgets(fidx)%item)
           type is (inputbox_t)
             cur_str = ucs4_to_utf8(ib%value)
-            if (meta(m)%ftype == TYPE_NUM) then
+            if (meta(m)%widget_hint == 'file' .or. meta(m)%widget_hint == 'dir') then
+               call virtual_file_input(prompt=p_label, result_path=new_str, &
+                  initial_path=cur_str, select_dir=(meta(m)%widget_hint == 'dir'), &
+                  cancelled=cancelled)
+               if (.not. cancelled) then
+                  ib%value = utf8_to_ucs4(new_str)
+                  ib%cursor_pos = len(ib%value)
+               end if
+            else if (meta(m)%widget_hint == 'date' .or. meta(m)%widget_hint == 'datetime') then
+               call virtual_date_input(prompt=p_label, result_date=new_str, &
+                  initial_date=cur_str, with_time=(meta(m)%widget_hint == 'datetime'), &
+                  cancelled=cancelled)
+               if (.not. cancelled) then
+                  ib%value = utf8_to_ucs4(new_str)
+                  ib%cursor_pos = len(ib%value)
+               end if
+            else if (meta(m)%ftype == TYPE_NUM .and. .not. meta(m)%is_array) then
                read(cur_str, *, iostat=ios) cur_num
                if (ios /= 0) cur_num = 0.0_real64
                new_num = virtual_number_input(prompt=p_label, &
@@ -923,5 +983,303 @@ contains
          exit
       end do
    end subroutine launch_alt_input_for_focused
+
+   !> Exports final M_CLI2 values as single-quoted bash `declare` lines.
+   subroutine cli2_tui_export_shell(prototype, help_text, unit_num, prefix)
+      character(len=*), intent(in)           :: prototype
+      character(len=*), intent(in), optional :: help_text(:)
+      integer, intent(in), optional          :: unit_num
+      character(len=*), intent(in), optional :: prefix
+
+      type(cli_spec_t)              :: spec
+      character(len=:), allocatable :: tokens(:), tok, kname, vstr
+      character(len=:), allocatable :: arr_vals(:)
+      integer                       :: i, n, cnt, u, colon_pos
+      logical                       :: lval
+
+      u = merge(unit_num, output_unit, present(unit_num))
+
+      call tokenize_prototype(prototype, tokens)
+      n = size(tokens)
+
+      cnt = 0
+      i = 1
+      do while (i <= n)
+         tok = trim(tokens(i))
+         if (tok == '--') exit
+         if (len(tok) >= 2 .and. tok(1:1) == '-' .and. &
+            index('0123456789.', tok(2:2)) == 0) then
+            cnt = cnt + 1
+            i = i + 2
+         else
+            i = i + 1
+         end if
+      end do
+
+      allocate(spec%args(cnt))
+      cnt = 0
+      i = 1
+      do while (i <= n)
+         tok = trim(tokens(i))
+         if (tok == '--') exit
+         if (len(tok) >= 2 .and. tok(1:1) == '-' .and. &
+            index('0123456789.', tok(2:2)) == 0) then
+            cnt = cnt + 1
+            if (tok(1:2) == '--') then
+               kname = tok(3:)
+            else
+               kname = tok(2:)
+            end if
+            colon_pos = index(kname, ':')
+            if (colon_pos > 0) kname = kname(1:colon_pos-1)
+
+            spec%args(cnt)%name = kname
+            vstr = ''
+            if (i + 1 <= n) vstr = trim(adjustl(tokens(i + 1)))
+
+            if (len(vstr) >= 2 .and. vstr(1:1) == '"' .and. vstr(len(vstr):len(vstr)) == '"') then
+               spec%args(cnt)%kind = 'S'
+               spec%args(cnt)%is_array = .false.
+               spec%args(cnt)%val = quote_cli_str(sget(kname))
+            else if (vstr == 'T' .or. vstr == 'F' .or. vstr == 't' .or. vstr == 'f') then
+               spec%args(cnt)%kind = 'L'
+               spec%args(cnt)%is_array = .false.
+               lval = lget(kname)
+               spec%args(cnt)%val = merge('T', 'F', lval)
+            else
+               spec%args(cnt)%kind = 'R'
+               spec%args(cnt)%is_array = (index(vstr, ',') > 0 .or. index(vstr, ':') > 0 .or. vstr == '[]')
+               arr_vals = sgets(kname)
+               spec%args(cnt)%val = join_csv_tokens(arr_vals)
+            end if
+            i = i + 2
+         else
+            i = i + 1
+         end if
+      end do
+
+      spec%cmd = 'getargs'
+      if (allocated(unnamed)) then
+         allocate(character(len=max(1, len(unnamed))) :: spec%unnamed(size(unnamed)))
+         spec%unnamed = unnamed
+      else
+         allocate(character(len=0) :: spec%unnamed(0))
+      end if
+
+      if (present(help_text)) then
+         allocate(character(len=max(1, len(help_text))) :: spec%help(size(help_text)))
+         spec%help = help_text
+      else
+         allocate(character(len=0) :: spec%help(0))
+      end if
+
+      call init_metadata(spec)
+      if (size(spec%help) > 0) call parse_help_and_metadata(spec%help)
+
+      call cli2_tui_write_shell(spec, unit_num=u, prefix=prefix)
+   end subroutine cli2_tui_export_shell
+
+   !> Emits injection-safe bash `declare` statements from a populated cli_spec_t.
+   subroutine cli2_tui_write_shell(spec, unit_num, prefix)
+      type(cli_spec_t), intent(in)           :: spec
+      integer, intent(in), optional          :: unit_num
+      character(len=*), intent(in), optional :: prefix
+
+      integer                       :: u, i, k, j
+      character(len=:), allocatable :: pfx, var_name, raw_val, unq_val
+      character(len=:), allocatable :: tokens(:)
+
+      u   = merge(unit_num, output_unit, present(unit_num))
+      pfx = merge(prefix, '', present(prefix))
+
+      if (.not. allocated(meta)) then
+         call init_metadata(spec)
+         if (allocated(spec%help) .and. size(spec%help) > 0) then
+            call parse_help_and_metadata(spec%help)
+         end if
+      end if
+
+      do i = 1, size(meta)
+         if (meta(i)%hide) cycle
+         k = meta(i)%spec_idx
+
+         if (k == 0) then
+            var_name = sanitize_sh_ident(pfx // 'unnamed')
+            write(u, '(A)', advance='no') 'declare -a ' // var_name // '=('
+            if (allocated(spec%unnamed)) then
+               do j = 1, size(spec%unnamed)
+                  if (j > 1) write(u, '(A)', advance='no') ' '
+                  write(u, '(A)', advance='no') sh_single_quote(trim(spec%unnamed(j)))
+               end do
+            end if
+            write(u, '(A)') ')'
+            cycle
+         end if
+
+         var_name = sanitize_sh_ident(pfx // trim(meta(i)%arg))
+         raw_val  = trim(adjustl(spec%args(k)%val))
+
+         if (spec%args(k)%is_array) then
+            if (meta(i)%ftype == TYPE_STR) then
+               unq_val = unquote_cli_str(raw_val)
+               call split_tokens(unq_val, tokens)
+            else
+               call split_csv_or_space(raw_val, tokens)
+            end if
+            write(u, '(A)', advance='no') 'declare -a ' // var_name // '=('
+            do j = 1, size(tokens)
+               if (j > 1) write(u, '(A)', advance='no') ' '
+               write(u, '(A)', advance='no') sh_single_quote(trim(tokens(j)))
+            end do
+            write(u, '(A)') ')'
+         else
+            if (meta(i)%ftype == TYPE_STR) then
+               unq_val = unquote_cli_str(raw_val)
+            else if (meta(i)%ftype == TYPE_BOOL) then
+               unq_val = trim(merge('true ', 'false', raw_val == 'T' .or. raw_val == 't'))
+            else
+               unq_val = raw_val
+            end if
+            write(u, '(A)') 'declare -- ' // var_name // '=' // sh_single_quote(unq_val)
+         end if
+      end do
+   end subroutine cli2_tui_write_shell
+
+   pure function sh_single_quote(s) result(out)
+      character(len=*), intent(in)  :: s
+      character(len=:), allocatable :: out
+      integer                       :: i
+      out = "'"
+      do i = 1, len(s)
+         if (s(i:i) == "'") then
+            out = out // "'\\''"
+         else
+            out = out // s(i:i)
+         end if
+      end do
+      out = out // "'"
+   end function sh_single_quote
+
+   pure function sanitize_sh_ident(s) result(id)
+      character(len=*), intent(in)  :: s
+      character(len=:), allocatable :: id
+      integer                       :: i
+      character(len=1)              :: ch
+      id = ''
+      do i = 1, len_trim(s)
+         ch = s(i:i)
+         select case (ch)
+          case ('a':'z', 'A':'Z', '0':'9', '_')
+            id = id // ch
+          case default
+            id = id // '_'
+         end select
+      end do
+      if (len(id) == 0) id = 'arg'
+      if (id(1:1) >= '0' .and. id(1:1) <= '9') id = '_' // id
+   end function sanitize_sh_ident
+
+   pure function unquote_cli_str(s) result(out)
+      character(len=*), intent(in)  :: s
+      character(len=:), allocatable :: out
+      integer                       :: i, n
+      n = len(s)
+      if (n >= 2 .and. s(1:1) == '"' .and. s(n:n) == '"') then
+         out = ''
+         i = 2
+         do while (i <= n - 1)
+            if (s(i:i) == '"' .and. i + 1 <= n - 1 .and. s(i+1:i+1) == '"') then
+               out = out // '"'
+               i = i + 2
+            else
+               out = out // s(i:i)
+               i = i + 1
+            end if
+         end do
+      else
+         out = s
+      end if
+   end function unquote_cli_str
+
+   subroutine split_csv_or_space(line, arr)
+      character(len=*), intent(in)               :: line
+      character(len=:), allocatable, intent(out) :: arr(:)
+      character(len=len(line))                   :: norm
+      integer                                    :: i
+      norm = line
+      do i = 1, len(norm)
+         if (norm(i:i) == ',') norm(i:i) = ' '
+      end do
+      call split_tokens(norm, arr)
+   end subroutine split_csv_or_space
+
+   subroutine tokenize_prototype(line, arr)
+      character(len=*), intent(in)               :: line
+      character(len=:), allocatable, intent(out) :: arr(:)
+      integer                                    :: i, n, cnt, start_p, max_w
+      logical                                    :: in_q
+      character(len=512), allocatable            :: tmp(:)
+
+      n = len_trim(line)
+      if (n == 0) then
+         allocate(character(len=0) :: arr(0))
+         return
+      end if
+      allocate(tmp(n))
+      cnt = 0; i = 1; max_w = 1
+      do while (i <= n)
+         do while (i <= n .and. (line(i:i) == ' ' .or. line(i:i) == '='))
+            i = i + 1
+         end do
+         if (i > n) exit
+         in_q = .false.
+         start_p = i
+         do while (i <= n)
+            if (line(i:i) == '"') then
+               if (in_q .and. i + 1 <= n .and. line(i+1:i+1) == '"') then
+                  i = i + 2
+                  cycle
+               end if
+               in_q = .not. in_q
+            else if (.not. in_q .and. (line(i:i) == ' ' .or. line(i:i) == '=')) then
+               exit
+            end if
+            i = i + 1
+         end do
+         cnt = cnt + 1
+         tmp(cnt) = line(start_p:i-1)
+         max_w = max(max_w, len_trim(tmp(cnt)))
+      end do
+      allocate(character(len=max_w) :: arr(cnt))
+      do i = 1, cnt
+         arr(i) = trim(tmp(i))
+      end do
+   end subroutine tokenize_prototype
+
+   pure function join_csv_tokens(arr) result(res)
+      character(len=*), intent(in)  :: arr(:)
+      character(len=:), allocatable :: res
+      integer                       :: i
+      res = ''
+      do i = 1, size(arr)
+         if (len_trim(arr(i)) == 0) cycle
+         if (len(res) > 0) res = res // ','
+         res = res // trim(arr(i))
+      end do
+   end function join_csv_tokens
+
+   subroutine scroll_cmd_preview(delta)
+      integer, intent(in) :: delta
+      integer :: cidx, max_off
+      cidx = scr%find_idx('/cmd/')
+      if (cidx <= 0) return
+      select type (tb => scr%widgets(cidx)%item)
+       type is (textbox_t)
+         if (allocated(tb%content)) then
+            max_off = max(0, len(tb%content) - tb%width)
+            tb%scroll_offset = max(0, min(max_off, tb%scroll_offset + delta))
+         end if
+      end select
+   end subroutine scroll_cmd_preview
 
 end module M_tui

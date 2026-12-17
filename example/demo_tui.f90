@@ -57,7 +57,7 @@ program demo_tui
       ''                                                                             , &
       '.help arg="internal" hide=T'                                                  , &
       ''                                                                             , &
-      '.help arg="unnamed"  label="Input Files" order=80 &'                          , &
+      '.help arg="unnamed"  label="Input Files" type="file" order=80 &'              , &
       '  description="Positional input file names (space-separated)"'                , &
       '   FILES...          Optional list of input files to process.'                ] 
       
