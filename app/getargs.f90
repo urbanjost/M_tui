@@ -1,50 +1,70 @@
+!> If used in a pipe or with a heredoc perform command line parsing and 
+!  generate corresponding TUI
+!  If used with stdin optionally provide demo (--demo) or command help text (--help)
 program getargs
-   use, intrinsic :: iso_fortran_env, only : stdin => input_unit, stdout => output_unit
-   use M_CLI2, only : set_args, set_menu
+   use, intrinsic :: iso_fortran_env, only : stdin => input_unit, stdout => output_unit, stderr => error_unit
+   use M_CLI2, only : set_args, set_menu, lget, unnamed
    use M_tui,  only : cli2_tui_menu, cli2_tui_export_shell, stdin_is_tty
    implicit none
 
    character(len=:), allocatable :: command_prototype
    character(len=:), allocatable :: help_text(:)
-   character(len=64)             :: arg1
-   integer                       :: ier, argc
-
-   argc = command_argument_count()
-   if (argc >= 1) then
-      call get_command_argument(1, arg1)
-      if (trim(arg1) == '--demo') then
+   integer                       :: i
+   integer                       :: ier
+!===============================================================================
+   ! set -? as a null operator and then call to see if --demo or --help set
+   call set_menu(cli2_null_menu)
+   call set_standard_help(help_text)
+   call set_args('--demo F --crib F',help_text)
+   call set_menu(cli2_tui_menu)
+   if ( lget('demo') .or. lget('crib') ) then
          call load_demo_spec(command_prototype, help_text)
-         call set_menu(cli2_tui_menu)
-         if (argc == 1) then
-            call set_args(command_prototype, help_text=help_text, cmd='-?')
+         if( lget('crib') )then
+            write(stdout,'(a)')trim(command_prototype)
+            write(stdout,'(a)')repeat('-',80)
+            write(stdout,'(a)')'raw help text'
+            write(stdout,'(a)')repeat('-',80)
+            do i=1,size(help_text)
+               write(stdout,'(a)')trim(help_text(i))
+            enddo
+            write(stdout,'(a)')repeat('-',80)
+            write(stdout,'(a)')'help text as displayed by --help'
+            write(stdout,'(a)')repeat('-',80)
+            call set_args(command_prototype, help_text=help_text, cmd='--help T')
          else
-            call set_args(command_prototype, help_text=help_text, cmd=remaining_cli_args(2))
-         end if
+            call set_args(command_prototype, help_text=help_text, cmd='-? T')
+         endif
+         ! output sample bash(1) declare statements for demo screen
          call cli2_tui_export_shell(command_prototype, help_text, unit_num=stdout)
          stop 0
-      end if
    end if
-
-   ! If stdin is an interactive terminal (no heredoc or pipe), show getargs' own help
-   if (stdin_is_tty() /= 0) then
-      call print_self_help()
-      stop 2
-   end if
-
+!===============================================================================
+!   ! If stdin is an interactive terminal (no heredoc or pipe), stop
+!   if (stdin_is_tty() /= 0) then
+!      stop 2
+!   end if
+!===============================================================================
+! run based on user definition of a command supplemented by optional help
    ier = getline(command_prototype, lun=stdin)
    if (ier /= 0 .or. len_trim(command_prototype) == 0) then
-      call print_self_help()
+      write(stderr,'(a)')'<ERROR>*getargs* error reading command prototype'
       stop 2
    end if
 
    call read_help_lines(stdin, help_text)
 
-   call set_menu(cli2_tui_menu)
    call set_args(command_prototype, help_text=help_text)
 
    call cli2_tui_export_shell(command_prototype, help_text, unit_num=stdout)
+!===============================================================================
 
 contains
+
+   !> null procedure to make -? into a temporary noop
+   subroutine cli2_null_menu(spec)
+   use M_CLI2, only : cli_spec_t
+      type(cli_spec_t), intent(inout) :: spec
+   end subroutine cli2_null_menu
 
    function remaining_cli_args(start_idx) result(cmd_str)
       integer, intent(in)           :: start_idx
@@ -68,18 +88,19 @@ contains
       character(len=:), allocatable, intent(out) :: proto
       character(len=:), allocatable, intent(out) :: htxt(:)
 
-      proto = '--verbose:v F '                // &
-         '--count:n 10 '                      // &
-         '--coords:p 1.5,2.5,3.5 '            // &
-         '--mode:m "balanced" '               // &
-         '--title:t "Analysis Run" '          // &
-         '--token " " '                       // &
-         '--build_tag "v1.0-release" '        // &
-         '--infile:i "*.f90" '                // &
-         '--outdir:o "." '                    // &
-         '--start_date "2026-12-16" '         // &
-         '--timestamp "2026-12-16T12:00:00" ' // &
-         '--internal 0'
+      proto = &
+         ' --verbose:v F '                     // &
+         ' --count:n 10 '                      // &
+         ' --coords:p 1.5,2.5,3.5 '            // &
+         ' --mode:m "balanced" '               // &
+         ' --title:t "Analysis Run" '          // &
+         ' --token " " '                       // &
+         ' --build_tag "v1.0-release" '        // &
+         ' --infile:i "*.f90" '                // &
+         ' --outdir:o "." '                    // &
+         ' --start_date "2026-12-16" '         // &
+         ' --timestamp "2026-12-16T12:00:00" ' // &
+         ' --internal 0'
 
       htxt = [character(len=96) :: &
          'NAME                                                                               ', & 
@@ -138,90 +159,99 @@ contains
          '                                                                                   ', & 
          '.help arg="unnamed"   label="Extra Files (unnamed)" type="file" order=120 &        ', &
          '  description="Positional arguments collected into bash unnamed=(...) array"       ', & 
-         '   FILES...            Optional positional file arguments.                         '  &
-         ]
+         '   FILES...            Optional positional file arguments.                         ', &
+         '                                                                                   ', & 
+         '']
    end subroutine load_demo_spec
 
-   subroutine print_self_help()
+   subroutine set_standard_help(help_text)
+      character(len=:),intent(out),allocatable :: help_text(:)
       character(len=80), parameter :: doc(*) = [character(len=80) :: &
-         'NAME', &
-         '   getargs(1) - Command-line parser and interactive TUI for shell scripts', &
-         '', &
-         'SYNOPSIS', &
-         '   _opts=$(getargs "$@" <<\EOF', &
-         '   PROTOTYPE_LINE', &
-         '   [.help DIRECTIVES AND HELP TEXT...]', &
-         '   EOF', &
-         '   )', &
-         '   getargs --demo [OPTIONS]   # Interactive demo of all widget types', &
-         '', &
-         'DESCRIPTION', &
-         '   getargs reads a command prototype on line 1 of stdin and optional', &
-         '   help text / .help metadata directives on subsequent lines, parses "$@",', &
-         '   opens a terminal UI on /dev/tty if -? or --post is passed, and emits', &
-         '   injection-safe bash "declare" statements to stdout.', &
-         '', &
-         'PROTOTYPE LINE RULES (LINE 1 OF STDIN)', &
-         '   Every option must have a default value defining its type:', &
-         '   * Boolean:   -l F   or  --verbose:v F        (unquoted T or F)', &
-         '   * Numeric:   -n 10  or  --tol:t 1.0e-6       (integer or real)', &
-         '   * Array:     -p 10,20,30  or  --ids []       (comma-separated or [])', &
-         '   * String:    --title:t "default"  or  -s " " (double-quoted; min 1 char)', &
-         '', &
-         'DOT-HELP (.help) NAMELIST ATTRIBUTES', &
-         '   Lines starting with ".help" configure TUI widgets and are stripped from', &
-         '   --help output. Syntax:  .help [arg=]"NAME" key=val ...', &
-         '', &
-         '   * label="Text"        Box title shown in the TUI', &
-         '   * description="Text"  Status-bar hint shown when field is focused', &
-         '   * choices="a,b,c"     Renders a dropdown selector instead of text box', &
-         '   * type="KIND"         Configures [ Pad ] (Ctrl+K) modal picker:', &
-         '                           "file"     -> File browser with glob filter', &
-         '                           "dir"      -> Directory browser', &
-         '                           "date"     -> Calendar picker (YYYY-MM-DD)', &
-         '                           "datetime" -> Calendar + clock picker', &
-         '   * order=N             Display sort order (default: prototype order)', &
-         '   * secret=T            Masks input with "*" and hides from command bar', &
-         '   * readonly=T          Displays locked field (non-editable)', &
-         '   * hide=T              Omits internal option from TUI and shell export', &
-         '   * arg="unnamed"       Customizes positional arguments (unnamed array)', &
-         '', &
-         'BUILTIN OPTIONS (AUTOMATICALLY AVAILABLE TO CALLERS)', &
-         '   -?, --post      Open interactive TUI form on /dev/tty', &
-         '   -h, --help      Display help text (exit status 2)', &
-         '   -v, --version   Display version info (exit status 2)', &
-         '   -u, --usage     Display parsed option table (exit status 2)', &
-         '', &
-         'BASH USAGE TEMPLATE', &
-         '   #!/bin/bash', &
-         '   _opts=$(getargs "$@" <<\EOF', &
-         '   -l F --title:t "My Report" -p 10,20,30 --infile:i "*.txt" --date "2026-12-16"', &
-         '   .help', &
-         '   NAME', &
-         '      myscript - Example script using getargs', &
-         '   .help arg="l"      label="Enable Feature" description="Toggle feature on/off"', &
-         '   .help arg="title"  label="Report Title"   description="Header text"', &
-         '   .help arg="p"      label="Coordinates"    description="X,Y,Z point"', &
-         ' .help arg="infile" label="Input File" type="file"', &
-         ' .help arg="date" label="Run Date" type="date"', &
-         ' EOF', &
-         ' )', &
-         ' _rc=$?', &
-         ' if (( _rc != 0 )); then', &
-         ' [[ -n "$_opts" ]] && printf ''%s\n'' "$_opts"', &
-         ' exit $(( _rc == 2 ? 0 : _rc ))', &
-         ' fi', &
-         ' eval "$_opts"', &
-         ' unset _opts _rc', &
-         '', &
-         ' echo "l=$l title=$title p=(${p[*]}) infile=$infile date=$date"', &
-         ' echo "positional=(${unnamed[*]})"' &
-         ]
-      integer :: i
-      do i = 1, size(doc)
-         write(stdout, '(A)') trim(doc(i))
-      end do
-   end subroutine print_self_help
+         'NAME                                                                             ', &
+         '   getargs(1) - [M_tui]Command-line parser and interactive TUI for shell scripts ', &
+         '                                                                                 ', &
+         'SYNOPSIS                                                                         ', &
+         '   _opts=$(getargs "$@" <<\EOF                                                   ', &
+         '   PROTOTYPE_LINE                                                                ', &
+         '   [.help DIRECTIVES AND HELP TEXT...]                                           ', &
+         '   EOF                                                                           ', &
+         '   )                                                                             ', &
+         '   getargs [--demo|--crib] [OPTIONS]   # Interactive demo of all widget types    ', &
+         '                                                                                 ', &
+         'DESCRIPTION                                                                      ', &
+         '   getargs(1) reads a command prototype on line 1 of stdin and optional          ', &
+         '   help text / .help metadata directives on subsequent lines, parses "$@",       ', &
+         '   opens a terminal UI on /dev/tty if -? or --post is passed, and emits          ', &
+         '   injection-safe bash "declare" statements to stdout.                           ', &
+         '                                                                                 ', &
+         'PROTOTYPE LINE RULES (LINE 1 OF STDIN)                                           ', &
+         '   Every option must have a default value defining its type:                     ', &
+         '   * Boolean:   -l F   or  --verbose:v F        (unquoted T or F)                ', &
+         '   * Numeric:   -n 10  or  --tol:t 1.0e-6       (integer or real)                ', &
+         '   * Array:     -p 10,20,30  or  --ids []       (comma-separated or [])          ', &
+         '   * String:    --title:t "default"  or  -s " " (double-quoted; min 1 char)      ', &
+         '                                                                                 ', &
+         'DOT-HELP (.help) NAMELIST ATTRIBUTES                                             ', &
+         '   Lines starting with ".help" configure TUI widgets and are stripped from       ', &
+         '   --help output. Syntax:  .help [arg=]"NAME" key=val ...                        ', &
+         '                                                                                 ', &
+         '   * label="Text"        Box title shown in the TUI                              ', &
+         '   * description="Text"  Status-bar hint shown when field is focused             ', &
+         '   * choices="a,b,c"     Renders a dropdown selector instead of text box         ', &
+         '   * type="KIND"         Configures [ Pad ] (Ctrl+K) modal picker:               ', &
+         '                           "file"     -> File browser with glob filter           ', &
+         '                           "dir"      -> Directory browser                       ', &
+         '                           "date"     -> Calendar picker (YYYY-MM-DD)            ', &
+         '                           "datetime" -> Calendar + clock picker                 ', &
+         '   * order=N             Display sort order (default: prototype order)           ', &
+         '   * secret=T            Masks input with "*" and hides from command bar         ', &
+         '   * readonly=T          Displays locked field (non-editable)                    ', &
+         '   * hide=T              Omits internal option from TUI and shell export         ', &
+         '   * arg="unnamed"       Customizes positional arguments (unnamed array)         ', &
+         '                                                                                 ', &
+         'BUILTIN OPTIONS (AUTOMATICALLY AVAILABLE TO CALLERS)                             ', &
+         '   -?, --post      Open interactive TUI form on /dev/tty                         ', &
+         '   -h, --help      Display help text (exit status 2)                             ', &
+         '   -v, --version   Display version info (exit status 2)                          ', &
+         '   -u, --usage     Display parsed option table (exit status 2)                   ', &
+         '                                                                                 ', &
+         'BASH USAGE TEMPLATE                                                              ', &
+         '   #!/bin/bash                                                                   ', &
+         '   _opts=$(getargs "$@" <<\EOF                                                   ', &
+         '   -l F --title:t "My Report" -p 10,20,30 --infile:i "*.txt" --date "2026-12-16" ', &
+         '   .help                                                                         ', &
+         '   NAME                                                                          ', &
+         '      myscript - Example script using getargs                                    ', &
+         '   .help arg="l"      label="Enable Feature" description="Toggle feature on/off" ', &
+         '   .help arg="title"  label="Report Title"   description="Header text"           ', &
+         '   .help arg="p"      label="Coordinates"    description="X,Y,Z point"           ', &
+         '   .help arg="infile" label="Input File" type="file"                             ', &
+         '   .help arg="date" label="Run Date" type="date"                                 ', &
+         ' EOF                                                                             ', &
+         ' )                                                                               ', &
+         ' _rc=$?                                                                          ', &
+         ' if (( _rc != 0 )); then                                                         ', &
+         ' [[ -n "$_opts" ]] && printf ''%s\n'' "$_opts"                                   ', &
+         ' exit $(( _rc == 2 ? 0 : _rc ))                                                  ', &
+         ' fi                                                                              ', &
+         ' eval "$_opts"                                                                   ', &
+         ' unset _opts _rc                                                                 ', &
+         '                                                                                 ', &
+         ' echo "l=$l title=$title p=(${p[*]}) infile=$infile date=$date"                  ', &
+         ' echo "positional=(${unnamed[*]})"                                               ', &
+         '                                                                                 ', &
+         'ADDITION INFORMATION                                                             ', &
+         '                                                                                 ', &
+         ' getargs(1) is normally run without options reading from a "here" document.      ', &
+         ' These following special options provide usage information and an extensive      ', &
+         ' input file sample that demonstrates nearly all getarg(1) features:              ', &
+         '                                                                                 ', &
+         '     getargs --help  # displays usage information for the getargs(1) command     ', &
+         '     getargs --demo  # runs a demonstration input file                           ', &
+         '     getargs --crib  # shows you the input used by --demo                        ', &
+         '']
+         help_text=doc
+   end subroutine set_standard_help
 
    subroutine read_help_lines(lun, lines)
       integer, intent(in) :: lun
