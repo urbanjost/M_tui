@@ -1,25 +1,19 @@
 module M_tui
-   use, intrinsic :: iso_fortran_env, only : output_unit, input_unit
+   use, intrinsic :: iso_fortran_env, only : output_unit, input_unit, real64
    use, intrinsic :: iso_c_binding, only : c_int
-   use M_CLI2, only : cli_spec_t
+   use M_CLI2, only : cli_spec_t, sget, sgets, lget, unnamed
    use M_boxes
+   use M_keyboard,   only : virtual_keyboard_input
+   use M_numpad,     only : virtual_number_input
+   use M_filepicker, only : virtual_file_input
+   use M_datepicker, only : virtual_date_input
    implicit none
    private
-   public :: cli2_tui_menu
-   !-----------------------------------------------------------------------
-   !> (Non-Interactive CI Unit Tests)
-   ! To make internal helpers testable without requiring an interactive TTY
-   ! in CI, expose |parse_help_and_metadata|, |sort_metadata_by_order|, |
-   ! split_tokens|, |join_tokens|, |init_metadata|, |meta|, |clean_help|, and
-   ! |base_cmd| cleanly (or via a |private| default with selective |public|
-   ! exports in |M_tui.f90|):
-   !
-   ! Add to M_tui.f90 public list for unit testing, not for user usage:
-   !
+   public :: stdin_is_tty 
+   public :: cli2_tui_menu, cli2_tui_write_shell, cli2_tui_export_shell
    public :: init_metadata, parse_help_and_metadata, &
       sort_metadata_by_order, split_tokens, join_tokens, &
       meta, clean_help, base_cmd
-   !------------------------------------------------------------------------
 
    integer, parameter :: TYPE_BOOL = 1, TYPE_STR = 2, TYPE_NUM = 3
 
@@ -30,11 +24,13 @@ module M_tui
       character(len=128)            :: description = ''
       character(len=256)            :: choices     = ''
       character(len=:), allocatable :: init_val
+      character(len=16)             :: widget_hint = ''
       integer                       :: order       = 9999
       integer                       :: help_line   = 1
       logical                       :: hide        = .false.
       logical                       :: secret      = .false.
       logical                       :: readonly    = .false.
+      logical                       :: is_array    = .false.
       integer                       :: ftype       = TYPE_NUM
    end type arg_meta_t
 
@@ -48,8 +44,10 @@ module M_tui
    logical, save                         :: show_more_btns  = .false.
    logical, save                         :: abort_program   = .false.
    logical, save                         :: want_shell      = .false.
+   logical, save                         :: want_alt_input  = .false.
    integer, save                         :: form_scroll     = 0
    integer, save                         :: n_form_widgets  = 0
+   integer, save                         :: last_input_idx  = 1
    integer, save                         :: last_form_bot   = 10
    integer, save                         :: last_vis_slots  = 1
 
@@ -58,10 +56,12 @@ contains
    subroutine cli2_tui_menu(spec)
       type(cli_spec_t), intent(inout) :: spec
 
-      integer                             :: i, k, n_total, exit_stat, btn_r, help_h, form_bot, vis_slots
-      integer(c_int)                      :: tr, tc
-      character(len=:), allocatable       :: raw_val
-      character(len=256)                  :: shell_cmd
+      integer                         :: i, k, n_total, exit_stat, btn_r, help_h, form_bot, vis_slots
+      integer(c_int)                  :: tr, tc
+      character(len=:), allocatable   :: raw_val
+      character(len=256)              :: shell_cmd
+      integer                         :: tty_u, ios
+      logical                         :: opened_tty
 
       if (.not. allocated(spec%args)) return
       n_total = size(spec%args)
@@ -109,23 +109,52 @@ contains
       call sync_help_to_focused()
 
       do
-         want_shell = .false.
+         want_shell     = .false.
+         want_alt_input = .false.
          call scr%run_loop()
-         if (.not. want_shell) exit
 
-         write(output_unit, '(A)', advance='no') &
+         if (want_alt_input) then
+            call launch_alt_input_for_focused()
+            call update_cmd_preview()
+            cycle
+         end if
+
+         if (.not. want_shell) exit
+         opened_tty = .false.
+         open(newunit=tty_u, file='/dev/tty', status='old', action='read', iostat=ios)
+         if (ios /= 0) then
+            open(newunit=tty_u, file='CONIN$', status='old', action='read', iostat=ios)
+         end if
+         if (ios == 0) then
+            opened_tty = .true.
+         else
+            tty_u = input_unit
+         end if
+
+         write(scr%ui_unit, '(A)', advance='no') &
             "Shell command (or ENTER for subshell): "
-         flush(output_unit)
-         read(input_unit, '(A)') shell_cmd
+         flush(scr%ui_unit)
+         read(tty_u, '(A)') shell_cmd
          if (len_trim(shell_cmd) == 0) shell_cmd = "${SHELL:-/bin/sh}"
-         call execute_command_line(trim(shell_cmd), wait=.true., exitstat=exit_stat)
-         write(output_unit, '(/, A)', advance='no') &
+
+         ! Reconnect child shell to /dev/tty when stdout/stdin are redirected
+         if (scr%ui_unit /= output_unit) then
+            call execute_command_line(trim(shell_cmd) // ' </dev/tty >/dev/tty 2>&1', &
+               wait=.true., exitstat=exit_stat)
+         else
+            call execute_command_line(trim(shell_cmd), wait=.true., exitstat=exit_stat)
+         end if
+
+         write(scr%ui_unit, '(/, A)', advance='no') &
             "Press ENTER to return to TUI..."
-         flush(output_unit)
-         read(input_unit, '(A)')
+         flush(scr%ui_unit)
+         read(tty_u, '(A)')
+         if (opened_tty) close(tty_u)
+
       end do
 
-      if (abort_program) stop 'Stopped by user from TUI'
+      ! Stopped by user from TUI
+      if (abort_program) stop 1
 
       do i = 1, size(meta)
          if (meta(i)%hide .or. meta(i)%readonly) cycle
@@ -160,20 +189,21 @@ contains
             spec%args(k)%val = quote_cli_str(raw_val)
          else
             raw_val = trim(scr%get_value(trim(meta(i)%arg)))
-            if (len(raw_val) == 0) raw_val = '0'
+            if (len_trim(raw_val) == 0) raw_val = '0'
             spec%args(k)%val = raw_val
          end if
       end do
    end subroutine cli2_tui_menu
 
    subroutine sync_help_to_focused()
-      integer :: fidx, hidx, m, target_line
+      integer                       :: fidx, hidx, m, target_line
       character(len=:), allocatable :: active_id
 
       fidx = scr%focused_idx
       if (fidx < 1 .or. fidx > size(scr%widgets)) return
 
       if (fidx <= n_form_widgets) then
+         last_input_idx = fidx
          call layout_widgets(scr%term_rows, scr%term_cols)
       else
          call update_cmd_preview()
@@ -198,11 +228,12 @@ contains
             end select
          end if
       end if
+
    end subroutine sync_help_to_focused
 
    subroutine init_metadata(spec)
-      type(cli_spec_t), intent(in) :: spec
-      integer :: i, n_total, sp, u_start
+      type(cli_spec_t), intent(in)  :: spec
+      integer                       :: i, n_total, sp, u_start
       character(len=:), allocatable :: key, s
 
       n_total = size(spec%args)
@@ -215,6 +246,7 @@ contains
          meta(i)%arg      = key
          meta(i)%label    = key
          meta(i)%order    = 1000 + i
+         meta(i)%is_array = spec%args(i)%is_array
 
          s = trim(adjustl(spec%args(i)%val))
          meta(i)%init_val = s
@@ -229,7 +261,6 @@ contains
          end if
       end do
 
-      ! Append positional 'unnamed' entry (customizable via .help unnamed ...)
       meta(n_total + 1)%spec_idx = 0
       meta(n_total + 1)%arg      = 'unnamed'
       meta(n_total + 1)%label    = 'unnamed'
@@ -253,17 +284,18 @@ contains
    end subroutine init_metadata
 
    subroutine parse_help_and_metadata(help)
-      character(len=*), intent(in) :: help(:)
-      integer :: i, m, ios, clean_cnt, sp
+      character(len=*), intent(in)  :: help(:)
+      integer                       :: i, m, ios, clean_cnt, sp
       character(len=:), allocatable :: line, rest, nml_str
 
-      character(len=64)  :: arg, label
-      character(len=128) :: description
-      character(len=256) :: choices
-      integer            :: order
-      logical            :: hide, secret, readonly
+      character(len=64)             :: arg, label
+      character(len=128)            :: description
+      character(len=256)            :: choices
+      character(len=16)             :: type
+      integer                       :: order
+      logical                       :: hide, secret, readonly
       namelist /help_nml/ arg, label, description, choices, order, &
-         hide, secret, readonly
+         hide, secret, readonly, type
 
       structured_help = .false.
       if (allocated(clean_help)) deallocate(clean_help)
@@ -279,7 +311,7 @@ contains
       do i = 1, size(help)
          line = adjustl(help(i))
          if (index(line, '.help') == 1) then
-            arg = ''; label = ''; description = ''; choices = ''
+            arg = ''; label = ''; description = ''; choices = ''; type=''
             order = -1; hide = .false.; secret = .false.; readonly = .false.
 
             rest = adjustl(line(6:))
@@ -306,7 +338,9 @@ contains
                      if (len_trim(label) > 0)       meta(m)%label       = trim(label)
                      if (len_trim(description) > 0) meta(m)%description = trim(description)
                      if (len_trim(choices) > 0)     meta(m)%choices     = trim(choices)
+                     if (len_trim(type) > 0) meta(m)%widget_hint = trim(type)
                      if (order >= 0)                meta(m)%order       = order
+
                      meta(m)%hide      = hide
                      meta(m)%secret    = secret
                      meta(m)%readonly  = readonly
@@ -330,7 +364,7 @@ contains
    end subroutine parse_help_and_metadata
 
    subroutine sort_metadata_by_order()
-      integer :: i, j
+      integer          :: i, j
       type(arg_meta_t) :: tmp
       do i = 2, size(meta)
          tmp = meta(i)
@@ -345,16 +379,15 @@ contains
    end subroutine sort_metadata_by_order
 
    subroutine build_widgets(spec)
-      type(cli_spec_t), intent(in) :: spec
-      integer :: i, k, j
-      character(len=:), allocatable :: raw_val, clean_val, box_title
+      type(cli_spec_t), intent(in)   :: spec
+      integer                        :: i, k, j
+      character(len=:), allocatable  :: raw_val, clean_val, box_title
       character(len=64), allocatable :: choice_arr(:)
-      type(textbox_t)  :: cmd_box, desc_box
-      type(inputbox_t) :: inp_box
-      type(checkbox_t) :: chk_box
-      type(dropdown_t) :: dd_box
-      type(textlog_t)  :: hlp_log
-      type(button_t)   :: btn
+      type(textbox_t)                :: cmd_box, desc_box
+      type(inputbox_t)               :: inp_box
+      type(checkbox_t)               :: chk_box
+      type(dropdown_t)               :: dd_box
+      type(textlog_t)                :: hlp_log
 
       n_form_widgets = 0
       do i = 1, size(meta)
@@ -424,46 +457,15 @@ contains
       hlp_log%scroll_offset = 0
       call scr%add_widget(hlp_log)
 
-      ! Primary button row (fits within 76 columns)
-      call btn%init(row=22, col=2, width=10, label='Run', &
-         on_click=on_run, fg_color=COLOR_GREEN, id='/btn_run/')
-      call scr%add_widget(btn)
-      call btn%init(row=22, col=13, width=10, label='Stop', &
-         on_click=on_stop, fg_color=COLOR_RED, id='/btn_stop/')
-      call scr%add_widget(btn)
-      call btn%init(row=22, col=24, width=10, label='Help', &
-         on_click=on_help_toggle, fg_color=COLOR_CYAN, id='/btn_help/')
-      call scr%add_widget(btn)
-      call btn%init(row=22, col=35, width=14, label='Help Prev', &
-         on_click=on_help_prev, fg_color=COLOR_CYAN, id='/btn_prev/')
-      call scr%add_widget(btn)
-      call btn%init(row=22, col=50, width=14, label='Help Next', &
-         on_click=on_help_next, fg_color=COLOR_CYAN, id='/btn_next/')
-      call scr%add_widget(btn)
-      call btn%init(row=22, col=65, width=11, label='More', &
-         on_click=on_more_toggle, fg_color=COLOR_YELLOW, id='/btn_more/')
-      call scr%add_widget(btn)
+      call add_tui_buttons()
 
-      ! Secondary button row (shown when [ More ] is clicked)
-      call btn%init(row=22, col=2, width=12, label='Color', &
-         on_click=on_color_toggle, fg_color=COLOR_CYAN, id='/btn_color/')
-      call scr%add_widget(btn)
-      call btn%init(row=22, col=15, width=12, label='Shell', &
-         on_click=on_shell, fg_color=COLOR_YELLOW, id='/btn_shell/')
-      call scr%add_widget(btn)
-      call btn%init(row=22, col=28, width=14, label='Capture', &
-         on_click=on_capture, fg_color=COLOR_GREEN, id='/btn_cap/')
-      call scr%add_widget(btn)
-      call btn%init(row=22, col=43, width=11, label='Back', &
-         on_click=on_more_toggle, fg_color=COLOR_YELLOW, id='/btn_back/')
-      call scr%add_widget(btn)
    end subroutine build_widgets
 
    subroutine layout_widgets(rows, cols)
       integer, intent(in) :: rows, cols
-      integer :: i, f_idx, r, desc_r, form_bottom, help_top, help_h, btn_r, field_w
-      integer :: vis_slots, focused_slot
-      logical :: has_help, p_vis, s_vis
+      integer             :: i, f_idx, r, desc_r, form_bottom, help_top, help_h, btn_r, field_w
+      integer             :: vis_slots, focused_slot
+      logical             :: has_help, p_vis, s_vis
 
       btn_r   = max(10, rows - 2)
       field_w = max(24, cols - 3)
@@ -514,20 +516,22 @@ contains
             else if (w%id == ucs4_'/btn_run/') then
                w%row = btn_r; w%col = 2; w%visible = p_vis; w%tab_stop = p_vis
             else if (w%id == ucs4_'/btn_stop/') then
-               w%row = btn_r; w%col = 13; w%visible = p_vis; w%tab_stop = p_vis
+               w%row = btn_r; w%col = 12; w%visible = p_vis; w%tab_stop = p_vis
             else if (w%id == ucs4_'/btn_help/') then
-               w%row = btn_r; w%col = 24
+               w%row = btn_r; w%col = 23
                w%visible = (p_vis .and. has_help); w%tab_stop = w%visible
             else if (w%id == ucs4_'/btn_prev/') then
-               w%row = btn_r; w%col = 35
+               w%row = btn_r; w%col = 34
                w%visible = (p_vis .and. show_help .and. has_help)
                w%tab_stop = w%visible
             else if (w%id == ucs4_'/btn_next/') then
-               w%row = btn_r; w%col = 50
+               w%row = btn_r; w%col = 45
                w%visible = (p_vis .and. show_help .and. has_help)
                w%tab_stop = w%visible
+            else if (w%id == ucs4_'/btn_pad/') then
+               w%row = btn_r; w%col = 56; w%visible = p_vis; w%tab_stop = p_vis
             else if (w%id == ucs4_'/btn_more/') then
-               w%row = btn_r; w%col = 65; w%visible = p_vis; w%tab_stop = p_vis
+               w%row = btn_r; w%col = 66; w%visible = p_vis; w%tab_stop = p_vis
             else if (w%id == ucs4_'/btn_color/') then
                w%row = btn_r; w%col = 2; w%visible = s_vis; w%tab_stop = s_vis
             else if (w%id == ucs4_'/btn_shell/') then
@@ -556,9 +560,9 @@ contains
    end subroutine layout_widgets
 
    subroutine update_desc_box()
-      integer :: fidx, didx, m
+      integer                       :: fidx, didx, m
       character(len=:), allocatable :: active_id, desc_txt
-      character(len=32) :: page_tag
+      character(len=32)             :: page_tag
 
       desc_txt = ''
       fidx = scr%focused_idx
@@ -601,10 +605,16 @@ contains
             call scr%set_focus(scr%focused_idx - 1)
          end if
          handled = .true.
+      else if (key_code == KEY_SLEFT .or. key_code == KEY_SRIGHT) then
+         call scroll_cmd_preview(merge(-10, 10, key_code == KEY_SLEFT))
+         handled = .true.
       else if (key_code == KEY_DOWN) then
          if (scr%focused_idx >= 1 .and. scr%focused_idx < n_form_widgets) then
             call scr%set_focus(scr%focused_idx + 1)
          end if
+         handled = .true.
+      else if (key_code == 11) then
+         call on_alt_input()
          handled = .true.
       end if
       call update_cmd_preview()
@@ -613,8 +623,14 @@ contains
    subroutine on_tui_wheel(row, col, delta, handled)
       integer, intent(in)  :: row, col, delta
       logical, intent(out) :: handled
-      integer :: max_scroll, first_vis, last_vis, target_idx
+      integer              :: max_scroll, first_vis, last_vis, target_idx
+
       handled = .false.
+      if (row == 1) then
+         call scroll_cmd_preview(delta * 6)
+         handled = .true.
+         return
+      end if
       if (row <= last_form_bot .and. n_form_widgets > last_vis_slots) then
          max_scroll = max(0, n_form_widgets - last_vis_slots)
          form_scroll = max(0, min(max_scroll, form_scroll + delta))
@@ -634,9 +650,9 @@ contains
    end subroutine on_tui_wheel
 
    subroutine parse_csv_choices(csv, arr)
-      character(len=*), intent(in) :: csv
+      character(len=*), intent(in)                :: csv
       character(len=64), allocatable, intent(out) :: arr(:)
-      integer :: p1, p2, n, cnt
+      integer                                     :: p1, p2, n, cnt
       n = len_trim(csv)
       cnt = 1
       do p1 = 1, n
@@ -676,14 +692,15 @@ contains
    end subroutine on_more_toggle
 
    subroutine on_color_toggle()
-      scr%monochrome = .not. scr%monochrome
+      global_monochrome = .not. global_monochrome
+      scr%monochrome = global_monochrome
       if (allocated(scr%prev_buf%cells)) deallocate(scr%prev_buf%cells)
    end subroutine on_color_toggle
 
    subroutine on_capture()
       character(len=32) :: fname
-      integer :: seq, didx
-      logical :: exists
+      integer           :: seq, didx
+      logical           :: exists
       do seq = 1, 999
          write(fname, '("tui_capture_", I3.3, ".ansi")') seq
          inquire(file=trim(fname), exist=exists)
@@ -731,7 +748,7 @@ contains
    end subroutine on_help_next
 
    subroutine update_cmd_preview()
-      integer :: i, cidx
+      integer                       :: i, cidx
       character(len=:), allocatable :: cmd_str, cur_val, pos_val
 
       cidx = scr%find_idx('/cmd/')
@@ -775,10 +792,15 @@ contains
       end do
       if (len_trim(pos_val) > 0) cmd_str = cmd_str // ' ' // pos_val
 
+
       select type (tb => scr%widgets(cidx)%item)
        type is (textbox_t)
          call tb%set_text(cmd_str)
+         ! so shrinking the command never leaves it scrolled past the end.
+         tb%scroll_offset = max(0, min(max(0, len(cmd_str) - tb%width), tb%scroll_offset))
       end select
+
+
    end subroutine update_cmd_preview
 
    pure function join_tokens(arr, start_idx) result(res)
@@ -801,11 +823,11 @@ contains
    end function join_tokens
 
    subroutine split_tokens(line, arr)
-      character(len=*), intent(in) :: line
+      character(len=*), intent(in)               :: line
       character(len=:), allocatable, intent(out) :: arr(:)
-      integer :: i, n, cnt, start_p, max_w
-      logical :: in_q
-      character(len=256), allocatable :: tmp(:)
+      integer                                    :: i, n, cnt, start_p, max_w
+      logical                                    :: in_q
+      character(len=256), allocatable            :: tmp(:)
 
       n = len_trim(line)
       if (n == 0) then
@@ -841,9 +863,9 @@ contains
    end subroutine split_tokens
 
    pure function quote_cli_str(s) result(q)
-      character(len=*), intent(in) :: s
+      character(len=*), intent(in)  :: s
       character(len=:), allocatable :: q
-      integer :: k
+      integer                       :: k
       q = '"'
       do k = 1, len(s)
          if (s(k:k) == '"') then
@@ -854,5 +876,410 @@ contains
       end do
       q = q // '"'
    end function quote_cli_str
+
+   subroutine add_tui_buttons()
+      type(button_t) :: btn
+      ! Primary bar (76 columns)
+      call btn%init(row=22, col=2,  width=9,  label='Run',   on_click=on_run,         fg_color=COLOR_GREEN,  id='/btn_run/')
+      call scr%add_widget(btn)
+      call btn%init(row=22, col=12, width=10, label='Stop',  on_click=on_stop,        fg_color=COLOR_RED,    id='/btn_stop/')
+      call scr%add_widget(btn)
+      call btn%init(row=22, col=23, width=10, label='Help',  on_click=on_help_toggle, fg_color=COLOR_CYAN,   id='/btn_help/')
+      call scr%add_widget(btn)
+      call btn%init(row=22, col=34, width=10, label='Prev',  on_click=on_help_prev,   fg_color=COLOR_CYAN,   id='/btn_prev/')
+      call scr%add_widget(btn)
+      call btn%init(row=22, col=45, width=10, label='Next',  on_click=on_help_next,   fg_color=COLOR_CYAN,   id='/btn_next/')
+      call scr%add_widget(btn)
+      call btn%init(row=22, col=56, width=9,  label='Pad',   on_click=on_alt_input,   fg_color=COLOR_CYAN,   id='/btn_pad/')
+      call scr%add_widget(btn)
+      call btn%init(row=22, col=66, width=10, label='More',  on_click=on_more_toggle, fg_color=COLOR_YELLOW, id='/btn_more/')
+      call scr%add_widget(btn)
+
+      ! Secondary bar (shown when [ More ] is active)
+      call btn%init(row=22, col=2,  width=12, label='Color',   on_click=on_color_toggle, fg_color=COLOR_CYAN,   id='/btn_color/')
+      call scr%add_widget(btn)
+      call btn%init(row=22, col=15, width=12, label='Shell',   on_click=on_shell,        fg_color=COLOR_YELLOW, id='/btn_shell/')
+      call scr%add_widget(btn)
+      call btn%init(row=22, col=28, width=14, label='Capture', on_click=on_capture,      fg_color=COLOR_GREEN,  id='/btn_cap/')
+      call scr%add_widget(btn)
+      call btn%init(row=22, col=43, width=11, label='Back',    on_click=on_more_toggle,  fg_color=COLOR_YELLOW, id='/btn_back/')
+      call scr%add_widget(btn)
+   end subroutine add_tui_buttons
+
+   subroutine on_alt_input()
+      integer :: fidx
+      if (scr%focused_idx >= 1 .and. scr%focused_idx <= n_form_widgets) then
+         last_input_idx = scr%focused_idx
+      end if
+      fidx = last_input_idx
+      if (fidx < 1 .or. fidx > n_form_widgets) return
+      select type (w => scr%widgets(fidx)%item)
+       type is (inputbox_t)
+         if (w%focusable) then
+            want_alt_input = .true.
+            call scr%quit()
+         end if
+      end select
+   end subroutine on_alt_input
+
+   subroutine launch_alt_input_for_focused()
+      integer                       :: fidx, m, ios
+      character(len=:), allocatable :: active_id, cur_str, new_str, p_label
+      character(len=64)             :: num_buf
+      real(real64)                  :: cur_num, new_num
+      logical                       :: cancelled
+
+      fidx = last_input_idx
+      if (fidx < 1 .or. fidx > n_form_widgets) return
+      call scr%set_focus(fidx)
+      active_id = ucs4_to_utf8(scr%widgets(fidx)%item%id)
+
+      do m = 1, size(meta)
+         if (trim(meta(m)%arg) /= trim(active_id)) cycle
+         p_label = trim(meta(m)%label)
+         if (len_trim(meta(m)%description) > 0) then
+            p_label = p_label // ': ' // trim(meta(m)%description)
+         end if
+
+         select type (ib => scr%widgets(fidx)%item)
+          type is (inputbox_t)
+            cur_str = ucs4_to_utf8(ib%value)
+            if (meta(m)%widget_hint == 'file' .or. meta(m)%widget_hint == 'dir') then
+               call virtual_file_input(prompt=p_label, result_path=new_str, &
+                  initial_path=cur_str, select_dir=(meta(m)%widget_hint == 'dir'), &
+                  cancelled=cancelled)
+               if (.not. cancelled) then
+                  ib%value = utf8_to_ucs4(new_str)
+                  ib%cursor_pos = len(ib%value)
+               end if
+            else if (meta(m)%widget_hint == 'date' .or. meta(m)%widget_hint == 'datetime') then
+               call virtual_date_input(prompt=p_label, result_date=new_str, &
+                  initial_date=cur_str, with_time=(meta(m)%widget_hint == 'datetime'), &
+                  cancelled=cancelled)
+               if (.not. cancelled) then
+                  ib%value = utf8_to_ucs4(new_str)
+                  ib%cursor_pos = len(ib%value)
+               end if
+            else if (meta(m)%ftype == TYPE_NUM .and. .not. meta(m)%is_array) then
+               read(cur_str, *, iostat=ios) cur_num
+               if (ios /= 0) cur_num = 0.0_real64
+               new_num = virtual_number_input(prompt=p_label, &
+                  initial_val=cur_num, cancelled=cancelled)
+               if (.not. cancelled) then
+                  write(num_buf, '(G0.14)') new_num
+                  ib%value = utf8_to_ucs4(trim(adjustl(num_buf)))
+                  ib%cursor_pos = len(ib%value)
+               end if
+            else
+               call virtual_keyboard_input(prompt=p_label, &
+                  result_text=new_str, initial_text=cur_str, &
+                  multiline=.false., secret=meta(m)%secret, cancelled=cancelled)
+               if (.not. cancelled) then
+                  ib%value = utf8_to_ucs4(new_str)
+                  ib%cursor_pos = len(ib%value)
+               end if
+            end if
+         end select
+         exit
+      end do
+   end subroutine launch_alt_input_for_focused
+
+   !> Exports final M_CLI2 values as single-quoted bash `declare` lines.
+   subroutine cli2_tui_export_shell(prototype, help_text, unit_num, prefix)
+      character(len=*), intent(in)           :: prototype
+      character(len=*), intent(in), optional :: help_text(:)
+      integer, intent(in), optional          :: unit_num
+      character(len=*), intent(in), optional :: prefix
+
+      type(cli_spec_t)              :: spec
+      character(len=:), allocatable :: tokens(:), tok, kname, vstr
+      character(len=:), allocatable :: arr_vals(:)
+      integer                       :: i, n, cnt, u, colon_pos
+      logical                       :: lval
+
+      u = merge(unit_num, output_unit, present(unit_num))
+
+      call tokenize_prototype(prototype, tokens)
+      n = size(tokens)
+
+      cnt = 0
+      i = 1
+      do while (i <= n)
+         tok = trim(tokens(i))
+         if (tok == '--') exit
+         if (len(tok) >= 2 .and. tok(1:1) == '-' .and. &
+            index('0123456789.', tok(2:2)) == 0) then
+            cnt = cnt + 1
+            i = i + 2
+         else
+            i = i + 1
+         end if
+      end do
+
+      allocate(spec%args(cnt))
+      cnt = 0
+      i = 1
+      do while (i <= n)
+         tok = trim(tokens(i))
+         if (tok == '--') exit
+         if (len(tok) >= 2 .and. tok(1:1) == '-' .and. &
+            index('0123456789.', tok(2:2)) == 0) then
+            cnt = cnt + 1
+            if (tok(1:2) == '--') then
+               kname = tok(3:)
+            else
+               kname = tok(2:)
+            end if
+            colon_pos = index(kname, ':')
+            if (colon_pos > 0) kname = kname(1:colon_pos-1)
+
+            spec%args(cnt)%name = kname
+            vstr = ''
+            if (i + 1 <= n) vstr = trim(adjustl(tokens(i + 1)))
+
+            if (len(vstr) >= 2 .and. vstr(1:1) == '"' .and. vstr(len(vstr):len(vstr)) == '"') then
+               spec%args(cnt)%kind = 'S'
+               spec%args(cnt)%is_array = .false.
+               spec%args(cnt)%val = quote_cli_str(sget(kname))
+            else if (vstr == 'T' .or. vstr == 'F' .or. vstr == 't' .or. vstr == 'f') then
+               spec%args(cnt)%kind = 'L'
+               spec%args(cnt)%is_array = .false.
+               lval = lget(kname)
+               spec%args(cnt)%val = merge('T', 'F', lval)
+            else
+               spec%args(cnt)%kind = 'R'
+               spec%args(cnt)%is_array = (index(vstr, ',') > 0 .or. index(vstr, ':') > 0 .or. vstr == '[]')
+               arr_vals = sgets(kname)
+               spec%args(cnt)%val = join_csv_tokens(arr_vals)
+            end if
+            i = i + 2
+         else
+            i = i + 1
+         end if
+      end do
+
+      spec%cmd = 'getargs'
+      if (allocated(unnamed)) then
+         allocate(character(len=max(1, len(unnamed))) :: spec%unnamed(size(unnamed)))
+         spec%unnamed = unnamed
+      else
+         allocate(character(len=0) :: spec%unnamed(0))
+      end if
+
+      if (present(help_text)) then
+         allocate(character(len=max(1, len(help_text))) :: spec%help(size(help_text)))
+         spec%help = help_text
+      else
+         allocate(character(len=0) :: spec%help(0))
+      end if
+
+      call init_metadata(spec)
+      if (size(spec%help) > 0) call parse_help_and_metadata(spec%help)
+
+      call cli2_tui_write_shell(spec, unit_num=u, prefix=prefix)
+   end subroutine cli2_tui_export_shell
+
+   !> Emits injection-safe bash `declare` statements from a populated cli_spec_t.
+   subroutine cli2_tui_write_shell(spec, unit_num, prefix)
+      type(cli_spec_t), intent(in)           :: spec
+      integer, intent(in), optional          :: unit_num
+      character(len=*), intent(in), optional :: prefix
+
+      integer                       :: u, i, k, j
+      character(len=:), allocatable :: pfx, var_name, raw_val, unq_val
+      character(len=:), allocatable :: tokens(:)
+
+      u   = merge(unit_num, output_unit, present(unit_num))
+      pfx = merge(prefix, '', present(prefix))
+
+      if (.not. allocated(meta)) then
+         call init_metadata(spec)
+         if (allocated(spec%help) .and. size(spec%help) > 0) then
+            call parse_help_and_metadata(spec%help)
+         end if
+      end if
+
+      do i = 1, size(meta)
+         if (meta(i)%hide) cycle
+         k = meta(i)%spec_idx
+
+         if (k == 0) then
+            var_name = sanitize_sh_ident(pfx // 'unnamed')
+            write(u, '(A)', advance='no') 'declare -a ' // var_name // '=('
+            if (allocated(spec%unnamed)) then
+               do j = 1, size(spec%unnamed)
+                  if (j > 1) write(u, '(A)', advance='no') ' '
+                  write(u, '(A)', advance='no') sh_single_quote(trim(spec%unnamed(j)))
+               end do
+            end if
+            write(u, '(A)') ')'
+            cycle
+         end if
+
+         var_name = sanitize_sh_ident(pfx // trim(meta(i)%arg))
+         raw_val  = trim(adjustl(spec%args(k)%val))
+
+         if (spec%args(k)%is_array) then
+            if (meta(i)%ftype == TYPE_STR) then
+               unq_val = unquote_cli_str(raw_val)
+               call split_tokens(unq_val, tokens)
+            else
+               call split_csv_or_space(raw_val, tokens)
+            end if
+            write(u, '(A)', advance='no') 'declare -a ' // var_name // '=('
+            do j = 1, size(tokens)
+               if (j > 1) write(u, '(A)', advance='no') ' '
+               write(u, '(A)', advance='no') sh_single_quote(trim(tokens(j)))
+            end do
+            write(u, '(A)') ')'
+         else
+            if (meta(i)%ftype == TYPE_STR) then
+               unq_val = unquote_cli_str(raw_val)
+            else if (meta(i)%ftype == TYPE_BOOL) then
+               unq_val = trim(merge('true ', 'false', raw_val == 'T' .or. raw_val == 't'))
+            else
+               unq_val = raw_val
+            end if
+            write(u, '(A)') 'declare -- ' // var_name // '=' // sh_single_quote(unq_val)
+         end if
+      end do
+   end subroutine cli2_tui_write_shell
+
+   pure function sh_single_quote(s) result(out)
+      character(len=*), intent(in)  :: s
+      character(len=:), allocatable :: out
+      integer                       :: i
+      out = "'"
+      do i = 1, len(s)
+         if (s(i:i) == "'") then
+            out = out // "'\\''"
+         else
+            out = out // s(i:i)
+         end if
+      end do
+      out = out // "'"
+   end function sh_single_quote
+
+   pure function sanitize_sh_ident(s) result(id)
+      character(len=*), intent(in)  :: s
+      character(len=:), allocatable :: id
+      integer                       :: i
+      character(len=1)              :: ch
+      id = ''
+      do i = 1, len_trim(s)
+         ch = s(i:i)
+         select case (ch)
+          case ('a':'z', 'A':'Z', '0':'9', '_')
+            id = id // ch
+          case default
+            id = id // '_'
+         end select
+      end do
+      if (len(id) == 0) id = 'arg'
+      if (id(1:1) >= '0' .and. id(1:1) <= '9') id = '_' // id
+   end function sanitize_sh_ident
+
+   pure function unquote_cli_str(s) result(out)
+      character(len=*), intent(in)  :: s
+      character(len=:), allocatable :: out
+      integer                       :: i, n
+      n = len(s)
+      if (n >= 2 .and. s(1:1) == '"' .and. s(n:n) == '"') then
+         out = ''
+         i = 2
+         do while (i <= n - 1)
+            if (s(i:i) == '"' .and. i + 1 <= n - 1 .and. s(i+1:i+1) == '"') then
+               out = out // '"'
+               i = i + 2
+            else
+               out = out // s(i:i)
+               i = i + 1
+            end if
+         end do
+      else
+         out = s
+      end if
+   end function unquote_cli_str
+
+   subroutine split_csv_or_space(line, arr)
+      character(len=*), intent(in)               :: line
+      character(len=:), allocatable, intent(out) :: arr(:)
+      character(len=len(line))                   :: norm
+      integer                                    :: i
+      norm = line
+      do i = 1, len(norm)
+         if (norm(i:i) == ',') norm(i:i) = ' '
+      end do
+      call split_tokens(norm, arr)
+   end subroutine split_csv_or_space
+
+   subroutine tokenize_prototype(line, arr)
+      character(len=*), intent(in)               :: line
+      character(len=:), allocatable, intent(out) :: arr(:)
+      integer                                    :: i, n, cnt, start_p, max_w
+      logical                                    :: in_q
+      character(len=512), allocatable            :: tmp(:)
+
+      n = len_trim(line)
+      if (n == 0) then
+         allocate(character(len=0) :: arr(0))
+         return
+      end if
+      allocate(tmp(n))
+      cnt = 0; i = 1; max_w = 1
+      do while (i <= n)
+         do while (i <= n .and. (line(i:i) == ' ' .or. line(i:i) == '='))
+            i = i + 1
+         end do
+         if (i > n) exit
+         in_q = .false.
+         start_p = i
+         do while (i <= n)
+            if (line(i:i) == '"') then
+               if (in_q .and. i + 1 <= n .and. line(i+1:i+1) == '"') then
+                  i = i + 2
+                  cycle
+               end if
+               in_q = .not. in_q
+            else if (.not. in_q .and. (line(i:i) == ' ' .or. line(i:i) == '=')) then
+               exit
+            end if
+            i = i + 1
+         end do
+         cnt = cnt + 1
+         tmp(cnt) = line(start_p:i-1)
+         max_w = max(max_w, len_trim(tmp(cnt)))
+      end do
+      allocate(character(len=max_w) :: arr(cnt))
+      do i = 1, cnt
+         arr(i) = trim(tmp(i))
+      end do
+   end subroutine tokenize_prototype
+
+   pure function join_csv_tokens(arr) result(res)
+      character(len=*), intent(in)  :: arr(:)
+      character(len=:), allocatable :: res
+      integer                       :: i
+      res = ''
+      do i = 1, size(arr)
+         if (len_trim(arr(i)) == 0) cycle
+         if (len(res) > 0) res = res // ','
+         res = res // trim(arr(i))
+      end do
+   end function join_csv_tokens
+
+   subroutine scroll_cmd_preview(delta)
+      integer, intent(in) :: delta
+      integer :: cidx, max_off
+      cidx = scr%find_idx('/cmd/')
+      if (cidx <= 0) return
+      select type (tb => scr%widgets(cidx)%item)
+       type is (textbox_t)
+         if (allocated(tb%content)) then
+            max_off = max(0, len(tb%content) - tb%width)
+            tb%scroll_offset = max(0, min(max_off, tb%scroll_offset + delta))
+         end if
+      end select
+   end subroutine scroll_cmd_preview
 
 end module M_tui

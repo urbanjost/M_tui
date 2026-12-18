@@ -1,5 +1,9 @@
 include  "M_CLI2.F90"
 include  "M_boxes.f90"
+include  "M_datepicker.f90"
+include  "M_filepicker.f90"
+include  "M_keyboard.f90"
+include  "M_numpad.f90"
 include  "M_tui.f90"
 
 #define FPM_BOOTSTRAP

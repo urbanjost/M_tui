@@ -8,14 +8,16 @@ From Buller, W. L. "A History of the Birds of New Zealand. 2nd ed. (London, 1888
 Out of Copyright worldwide
 -->
 
-An interactive Terminal User Interface (TUI) panel
-backend for [`M_CLI2`](https://github.com/urbanjost/M_CLI2)
+A drop-in interactive Terminal User Interface (TUI) panel generator
+for [`M_CLI2`](https://github.com/urbanjost/M_CLI2)
 
-Automatically generate a TUI (Terminal User Interface) based on a command
-line defined using the CLI(Command Line Interface) parser M_CLI2 by
-calling the TUI builder module [M_boxes](https://github.com/urbanjost/M_boxes).
+The M_tui2(3) and M_tui(3) modules automatically generate a TUI
+(Terminal User Interface) based on a command line defined using the
+CLI(Command Line Interface) parser M_CLI2 by calling the TUI builder
+module [M_boxes](https://github.com/urbanjost/M_boxes).
 
-By adding as few as two lines to any program using M_CLI2 you can create
+By adding as few as two lines to any program using M_CLI2 or simply
+switching to the M_TUI2 module you can create
 a TUI interface to a command-line tool that lets users pass `-?` or
 `--post` on the command line to inspect, edit, and launch commands from
 a full-screen, keyboard and mouse-driven terminal panel -— including
@@ -26,6 +28,14 @@ imbedded in the help text you can make the help text context-sensitive
 and apply specific attributes to your input files including supressing
 them from the TUI, making them "secret" so only asterisks appear as you
 enter data, ...
+
+Identifying the argument's type beyond the built-in ability to discern
+boolean from string from numeric value (for example by marking it as a
+date or time value) allows the TUI interface to provide appropriate widget
+panels to assist in inputting values, allows the panel to automatically
+go forward to the associated help text, and provides for validating
+menus and providing a predefined set of allowed values. The directives
+will not display in the help text when in command line mode.
 
 ![demo_tui screenshot](docs/images/demo_tui.png)
 
