@@ -9,7 +9,7 @@ module M_tui
    use M_datepicker, only : virtual_date_input
    implicit none
    private
-   public :: stdin_is_tty 
+   public :: stdin_is_tty
    public :: cli2_tui_menu, cli2_tui_write_shell, cli2_tui_export_shell
    public :: init_metadata, parse_help_and_metadata, &
       sort_metadata_by_order, split_tokens, join_tokens, &
@@ -347,13 +347,13 @@ contains
                      meta(m)%help_line = clean_cnt + 1
                   end if
                end do
-               clean_cnt = clean_cnt + 1
-               if (len_trim(description) > 0) then
-                  clean_help(clean_cnt) = '--- ' // trim(arg) // ': ' // &
-                     trim(description) // ' ---'
-               else
-                  clean_help(clean_cnt) = '--- ' // trim(arg) // ' ---'
-               end if
+               !clean_cnt = clean_cnt + 1
+               !if (len_trim(description) > 0) then
+               !   clean_help(clean_cnt) = '--- ' // trim(arg) // ': ' // &
+               !      trim(description) // ' ---'
+               !else
+               !   clean_help(clean_cnt) = '--- ' // trim(arg) // ' ---'
+               !end if
             end if
          else
             clean_cnt = clean_cnt + 1
@@ -449,7 +449,8 @@ contains
       call scr%add_widget(desc_box)
 
       call hlp_log%init(row=12, col=2, width=76, height=9, &
-         title='Help (PgUp/PgDn)', id='/help/')
+         title='Help (Arrows/PgUp/PgDn/Home/End, / Search)', id='/help/')
+
       hlp_log%word_wrap = .false.
       do i = 1, size(clean_help)
          call hlp_log%append(trim(clean_help(i)))
@@ -967,7 +968,15 @@ contains
                   initial_val=cur_num, cancelled=cancelled)
                if (.not. cancelled) then
                   write(num_buf, '(G0.14)') new_num
-                  ib%value = utf8_to_ucs4(trim(adjustl(num_buf)))
+                  num_buf = adjustl(num_buf)
+                  if (index(num_buf, '.') > 0 .and. index(num_buf, 'E') == 0 .and. index(num_buf, 'e') == 0) then
+                     ios = len_trim(num_buf)
+                     do while (ios > 1 .and. num_buf(ios:ios) == '0')
+                        num_buf(ios:ios) = ' '; ios = ios - 1
+                     end do
+                     if (ios > 1 .and. num_buf(ios:ios) == '.') num_buf(ios:ios) = ' '
+                  end if
+                  ib%value = utf8_to_ucs4(trim(num_buf))
                   ib%cursor_pos = len(ib%value)
                end if
             else
