@@ -15,25 +15,11 @@ program getargs
    ! set -? as a null operator and then call to see if --demo or --help set
    call set_menu(cli2_null_menu)
    call set_standard_help(help_text)
-   call set_args('--demo F --crib F',help_text)
+   call set_args('--demo F ',help_text)
    call set_menu(cli2_tui_menu)
-   if ( lget('demo') .or. lget('crib') ) then
+   if ( lget('demo') ) then
          call load_demo_spec(command_prototype, help_text)
-         if( lget('crib') )then
-            write(stdout,'(a)')trim(command_prototype)
-            write(stdout,'(a)')repeat('-',80)
-            write(stdout,'(a)')'raw help text'
-            write(stdout,'(a)')repeat('-',80)
-            do i=1,size(help_text)
-               write(stdout,'(a)')trim(help_text(i))
-            enddo
-            write(stdout,'(a)')repeat('-',80)
-            write(stdout,'(a)')'help text as displayed by --help'
-            write(stdout,'(a)')repeat('-',80)
-            call set_args(command_prototype, help_text=help_text, cmd='--help T')
-         else
-            call set_args(command_prototype, help_text=help_text, cmd='-? T')
-         endif
+         call set_args(command_prototype, help_text=help_text, cmd='-?=T')
          ! output sample bash(1) declare statements for demo screen
          call cli2_tui_export_shell(command_prototype, help_text, unit_num=stdout)
          stop 0
@@ -176,7 +162,7 @@ contains
          '   [.help DIRECTIVES AND HELP TEXT...]                                           ', &
          '   EOF                                                                           ', &
          '   )                                                                             ', &
-         '   getargs [--demo|--crib] [OPTIONS]   # Interactive demo of all widget types    ', &
+         '   getargs [--demo|--help[--verbose]]  # Interactive demo of all widget types    ', &
          '                                                                                 ', &
          'DESCRIPTION                                                                      ', &
          '   getargs(1) reads a command prototype on line 1 of stdin and optional          ', &
@@ -248,7 +234,7 @@ contains
          '                                                                                 ', &
          '     getargs --help  # displays usage information for the getargs(1) command     ', &
          '     getargs --demo  # runs a demonstration input file                           ', &
-         '     getargs --crib  # shows you the input used by --demo                        ', &
+         '     getargs --help --verbose  # shows you the input used by --demo              ', &
          '']
          help_text=doc
    end subroutine set_standard_help

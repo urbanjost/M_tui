@@ -7,25 +7,33 @@ module M_TUI2
    use M_CLI2, only : dget, iget, lget, rget, sget, cget
    use M_CLI2, only : dgets, igets, lgets, rgets, sgets, cgets
    use M_tui,  only : cli2_tui_menu
+   implicit none
+
    interface set_args
       module procedure :: set_args_tui
    end interface set_args
 
 contains
-   !> make it so using M_TUI2 is a drop-in replacement for using M_CLI2 except you get the TUI interface
+   !> Drop-in replacement for M_CLI2 with interactive TUI (-? / --post).
+   !> Set CLI_TUI_STYLE=line for plain line-mode prompt, or default compact TUI.
    subroutine set_args_tui(prototype,help_text,version_text,cmd,prefix,ierr,errmsg)
-   character(len=*),intent(in)                       :: prototype
-   character(len=*),intent(in),optional              :: help_text(:)
-   character(len=*),intent(in),optional              :: version_text(:)
-   character(len=*),intent(in),optional              :: cmd
-   character(len=*),intent(in),optional              :: prefix
-   integer,intent(out),optional                      :: ierr
-   character(len=:),intent(out),allocatable,optional :: errmsg
+      character(len=*),intent(in)                       :: prototype
+      character(len=*),intent(in),optional              :: help_text(:)
+      character(len=*),intent(in),optional              :: version_text(:)
+      character(len=*),intent(in),optional              :: cmd
+      character(len=*),intent(in),optional              :: prefix
+      integer,intent(out),optional                      :: ierr
+      character(len=:),intent(out),allocatable,optional :: errmsg
+      character(len=32)                                 :: style
+      integer                                           :: ios
 
-   ! Register the M_tui menu handler before calling set_args()
-   call set_menu(cli2_tui_menu)
-   call set_args_cli2(prototype,help_text,version_text,cmd,prefix,ierr,errmsg)
-
-end subroutine set_args_tui
+      call get_environment_variable('CLI_TUI_STYLE', style, status=ios)
+      if (ios == 0 .and. (trim(adjustl(style)) == 'line' .or. trim(adjustl(style)) == 'LINE')) then
+         ! Keep M_CLI2's built-in line-mode placeholder menu
+      else
+         call set_menu(cli2_tui_menu)
+      end if
+      call set_args_cli2(prototype,help_text,version_text,cmd,prefix,ierr,errmsg)
+   end subroutine set_args_tui
 
 end module M_TUI2

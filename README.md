@@ -1,7 +1,4 @@
-B. |README.tui| (Ready-to-Use Markdown)
-markdown
-
-|# M_tui
+# M_TUI2
 
 ![tui snapshot](docs/images/250px-Tui_adult_and_young.jpg)
 #### From Buller, W. L. "A History of the Birds of New Zealand. 2nd ed. (London, 1888)"
@@ -9,11 +6,12 @@ markdown
 A drop-in interactive Terminal User Interface (TUI) panel generator
 for [`M_CLI2`](https://github.com/urbanjost.com/M_CLI2).
 
-The `M_tui(3)` module automatically generates a TUI (Terminal User
+The `M_TUI2(3)` module automatically generates a TUI (Terminal User
 Interface) based on a command line defined using the CLI parser `M_CLI2`
-by calling the TUI builder module [`M_boxes`](https://github.com/urbanjost/M_boxes).
+by calling the TUI builder module [`M_boxes`](https://github.com/urbanjost/M_boxes), the CLI (Command Line Interface) argument parser M_CLI2(3) and at least
+one of the styles available (M_tui.f90, M_tui_boxed.f90, ...).
 
-By adding two lines to any program using `M_CLI2`, users can pass `-?` or
+By changing any program using `M_CLI2` to use `M_TUI2`, users can pass `-?` or
 `--post` on the command line to inspect, edit, and launch commands from
 a full-screen, keyboard- and mouse-driven terminal panel — including
 subcommand programs like the Fortran Package Manager (`fpm`).
@@ -39,24 +37,30 @@ will not display in the help text when in command line mode.
 * **Drop-in `M_CLI2` integration**: Register `cli2_tui_menu` via `call
   set_menu(cli2_tui_menu)` before calling `set_args(...)`. No changes to
   existing `iget`, `rget`, `sget`, `lget`, or `unnamed` calls are required.
+
 * **Automatic widget mapping**: Maps `M_CLI2` prototypes to checkboxes
   (`L`), dropdown selectors (`choices="..."`), masked password fields
   (`secret=T`), read-only fields (`readonly=T`), text/numeric inputs,
   and a positional `unnamed` field.
+
 * **Specialized modal pickers (`[ Pad ]` / `Ctrl+K`)**: Opens a scientific
   calculator for scalar numbers, an interactive file/directory browser
   (`type="file"` / `type="dir"`), a calendar/clock picker (`type="date"` /
   `type="datetime"`), or a full on-screen virtual keyboard.
+
 * **Optional `.help` metadata directives**: Enrich your existing
   `help_text` array with namelist-style `.help` directives (`label`,
   `description`, `choices`, `type`, `order`, `secret`, `readonly`, `hide`).
   `.help` lines are automatically hidden from standard `--help` output.
+
 * **Live command preview**: Displays the active program/subcommand and
   composed command line on Row 1 as values change.
+
 * **Smart Help & 80-column action bar**: Automatically displays your
   manual below the form when parameters fit on screen (or collapses it
   when parameters overflow), with a `[ Help ]` toggle and a `[ More ]`
   bar for `[ Color ]`, `[ Shell ]`, and `[ Capture ]`.
+
 * **Terminal-theme friendly**: Supports live color/monochrome toggling
   (`[ Color ]` or `Ctrl+L`) and honors the `NO_COLOR` and `M_BOXES_MONO`
   environment variables.
@@ -68,8 +72,30 @@ Add `M_tui` to your `fpm.toml`:
 ```toml
 [dependencies]
 M_tui  = { git = "https://github.com/urbanjost/M_tui" }
-M_CLI2 = { git = "https://github.com/urbanjost/M_CLI2" }
 ```
+
+-->
+In your program, change "M_CLI2" to "M_TUI2" ..
+```fortran
+program my_app
+   use M_TUI2, only : set_args, set_menu, sget, iget, lget
+   implicit none
+
+   call set_args('--name "world" --count 3 --upper F')
+
+   print *, trim(sget('name')), iget('count'), lget('upper')
+end program my_app
+```
+Then when you run your program add the "-?" option to invoke screen mode,
+otherwise usage is the same as when using `M_CLI2(3)`.
+```bash
+fpm run -- -?
+```
+You can provide your own program to handle the argument table instead of
+using the TUI interfaces provided. You could use the hook into `M_CLI2(3)`
+to validate arguments or call a GUI or initialize a log entry. In that
+case you would leave your M_CLI2(3) USE statement as-is and provide a
+procedure to pass to `set_menu(3)`.
 
 In your program, register `cli2_tui_menu` before `set_args()`:
 
@@ -86,9 +112,7 @@ program my_app
 end program my_app
 ```
 
-```bash
-fpm run -- -?
-```
+## EXAMPLES
 
 Try the included examples and shell helper:
 
@@ -100,9 +124,9 @@ fpm run -- getargs --demo
 
 ## `.help` Directives
 
-Lines in your `M_CLI2` `help_text(:)` array starting with `.help`
+Lines in your `M_CLI2` `help_text(:)` array that begin with `.help`
 customize how arguments appear in the TUI while remaining hidden from
-`--help`:
+display when a conventional --help parameter is used:
 
 ```fortran
 help_text = [character(len=80) :: &
@@ -143,6 +167,11 @@ help_text = [character(len=80) :: &
 
 ### Environment Variables
 * **`NO_COLOR`** or **`M_BOXES_MONO`**: When set (non-empty), starts the TUI in monochrome mode using bold and inverse attributes only.
+
+Setting `CLI_TUI_STYLE=boxed` switches between the default compact shaded layout
+and the rounded-card layout without recompiling.
+
+Other pre-defined styles may be added in the future.
 
 ### Acknowledgments
   + John S. Urban
