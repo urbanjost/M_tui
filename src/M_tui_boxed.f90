@@ -3,6 +3,7 @@ module M_tui_boxed
    use, intrinsic :: iso_c_binding, only : c_int
    use M_CLI2, only : cli_spec_t, sget, sgets, lget, unnamed
    use M_boxes
+   use M_tui,        only : switch_style_requested
    use M_keyboard,   only : virtual_keyboard_input
    use M_numpad,     only : virtual_number_input
    use M_filepicker, only : virtual_file_input
@@ -53,7 +54,7 @@ module M_tui_boxed
 
 contains
 
-   subroutine cli2_tui_menu(spec)
+   subroutine cli2_tui_boxed_menu(spec)
       type(cli_spec_t), intent(inout) :: spec
 
       integer                         :: i, k, n_total, exit_stat, btn_r, help_h, form_bot, vis_slots
@@ -193,7 +194,7 @@ contains
             spec%args(k)%val = raw_val
          end if
       end do
-   end subroutine cli2_tui_menu
+   end subroutine cli2_tui_boxed_menu
 
    subroutine sync_help_to_focused()
       integer                       :: fidx, hidx, m, target_line
@@ -469,7 +470,8 @@ contains
       logical             :: has_help, p_vis, s_vis
 
       btn_r   = max(10, rows - 2)
-      field_w = max(24, cols - 3)
+      field_w = max(24, cols - 2)
+
       has_help = (size(clean_help) > 0)
 
       if (show_help .and. has_help) then
@@ -539,8 +541,10 @@ contains
                w%row = btn_r; w%col = 15; w%visible = s_vis; w%tab_stop = s_vis
             else if (w%id == ucs4_'/btn_cap/') then
                w%row = btn_r; w%col = 28; w%visible = s_vis; w%tab_stop = s_vis
-            else if (w%id == ucs4_'/btn_back/') then
+            else if (w%id == ucs4_'/btn_style/') then
                w%row = btn_r; w%col = 43; w%visible = s_vis; w%tab_stop = s_vis
+            else if (w%id == ucs4_'/btn_back/') then
+               w%row = btn_r; w%col = 56; w%visible = s_vis; w%tab_stop = s_vis
             else
                f_idx = f_idx + 1
                w%tab_stop = .true.
@@ -616,6 +620,10 @@ contains
          handled = .true.
       else if (key_code == 11) then
          call on_alt_input()
+         handled = .true.
+      else if (key_code == 20) then ! Ctrl+T -> Switch TUI style
+         switch_style_requested = .true.
+         call scr%quit()
          handled = .true.
       end if
       call update_cmd_preview()
@@ -903,8 +911,11 @@ contains
       call scr%add_widget(btn)
       call btn%init(row=22, col=28, width=14, label='Capture', on_click=on_capture,      fg_color=COLOR_GREEN,  id='/btn_cap/')
       call scr%add_widget(btn)
-      call btn%init(row=22, col=43, width=11, label='Back',    on_click=on_more_toggle,  fg_color=COLOR_YELLOW, id='/btn_back/')
+      call btn%init(row=22, col=43, width=12, label='Style',   on_click=on_style_toggle, fg_color=COLOR_CYAN,   id='/btn_style/')
       call scr%add_widget(btn)
+      call btn%init(row=22, col=56, width=11, label='Back',    on_click=on_more_toggle,  fg_color=COLOR_YELLOW, id='/btn_back/')
+      call scr%add_widget(btn)
+
    end subroutine add_tui_buttons
 
    subroutine on_alt_input()
@@ -1290,5 +1301,10 @@ contains
          end if
       end select
    end subroutine scroll_cmd_preview
+
+   subroutine on_style_toggle()
+      switch_style_requested = .true.
+      call scr%quit()
+   end subroutine on_style_toggle
 
 end module M_tui_boxed

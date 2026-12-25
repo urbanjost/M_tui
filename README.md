@@ -166,12 +166,20 @@ help_text = [character(len=80) :: &
 * **`[ More ]` -> `[ Capture ]` / `Ctrl+S`**: Save a numbered ANSI screenshot (`tui_capture_001.ansi`).
 
 ### Environment Variables
-* **`NO_COLOR`** or **`M_BOXES_MONO`**: When set (non-empty), starts the TUI in monochrome mode using bold and inverse attributes only.
 
-Setting `CLI_TUI_STYLE=boxed` switches between the default compact shaded layout
-and the rounded-card layout without recompiling.
++ **`NO_COLOR`** or **`M_BOXES_MONO`**: When set (non-empty), starts
+the TUI in monochrome mode using bold and inverse attributes only.
+
+Cycle between color and monochrome live inside the TUI by using *Ctrl+L*
+
+Setting `CLI_TUI_STYLE=boxed` switches between the default compact shaded
+layout and the rounded-card layout without recompiling. CLI_TUI_STYLE may
+be {split,boxed,line} at startup.
 
 Other pre-defined styles may be added in the future.
+
+Cycle between *split* and *boxed* live inside the TUI by using *Ctrl+T*.
+
 
 ### Acknowledgments
   + John S. Urban

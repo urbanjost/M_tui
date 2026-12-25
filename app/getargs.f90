@@ -1,10 +1,11 @@
+
 !> If used in a pipe or with a heredoc perform command line parsing and 
 !  generate corresponding TUI
 !  If used with stdin optionally provide demo (--demo) or command help text (--help)
 program getargs
    use, intrinsic :: iso_fortran_env, only : stdin => input_unit, stdout => output_unit, stderr => error_unit
-   use M_CLI2, only : set_args, set_menu, lget, unnamed
-   use M_tui,  only : cli2_tui_menu, cli2_tui_export_shell, stdin_is_tty
+   use M_TUI2, only : set_args, set_menu, lget, unnamed
+   use M_tui,  only : cli2_tui_export_shell, stdin_is_tty
    implicit none
 
    character(len=:), allocatable :: command_prototype
@@ -16,7 +17,6 @@ program getargs
    call set_menu(cli2_null_menu)
    call set_standard_help(help_text)
    call set_args('--demo F ',help_text)
-   call set_menu(cli2_tui_menu)
    if ( lget('demo') ) then
          call load_demo_spec(command_prototype, help_text)
          call set_args(command_prototype, help_text=help_text, cmd='-?=T')

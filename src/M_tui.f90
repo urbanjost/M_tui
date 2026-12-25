@@ -9,7 +9,7 @@ module M_tui
    use M_datepicker, only : virtual_date_input
    implicit none
    private
-   public :: stdin_is_tty
+   public :: stdin_is_tty, switch_style_requested
    public :: cli2_tui_menu, cli2_tui_write_shell, cli2_tui_export_shell
    public :: init_metadata, parse_help_and_metadata, &
       sort_metadata_by_order, split_tokens, join_tokens, &
@@ -59,6 +59,7 @@ module M_tui
    logical, save                         :: abort_program   = .false.
    logical, save                         :: want_shell      = .false.
    logical, save                         :: want_alt_input  = .false.
+   logical, save                         :: switch_style_requested = .false.
    integer, save                         :: form_scroll     = 0
    integer, save                         :: n_form_widgets  = 0
    integer, save                         :: last_input_idx  = 1
@@ -678,7 +679,6 @@ contains
       if (k > 0) call scr%set_focus(k)
    end subroutine build_widgets
 
-
    subroutine layout_widgets(rows, cols)
       integer, intent(in) :: rows, cols
       integer             :: i, f_idx, r, desc_r, form_bottom, help_top, help_h, btn_r
@@ -756,8 +756,10 @@ contains
                w%row = btn_r; w%col = 15; w%visible = s_vis; w%tab_stop = s_vis
             else if (w%id == ucs4_'/btn_cap/') then
                w%row = btn_r; w%col = 28; w%visible = s_vis; w%tab_stop = s_vis
-            else if (w%id == ucs4_'/btn_back/') then
+            else if (w%id == ucs4_'/btn_style/') then
                w%row = btn_r; w%col = 43; w%visible = s_vis; w%tab_stop = s_vis
+            else if (w%id == ucs4_'/btn_back/') then
+               w%row = btn_r; w%col = 56; w%visible = s_vis; w%tab_stop = s_vis
             else
                f_idx = f_idx + 1
                if (f_idx > form_scroll .and. f_idx <= form_scroll + vis_slots) then
@@ -846,11 +848,14 @@ contains
       else if (key_code == KEY_SLEFT .or. key_code == KEY_SRIGHT) then
          call scroll_cmd_preview(merge(-10, 10, key_code == KEY_SLEFT))
          handled = .true.
-      else if (key_code == 11) then
-         call on_alt_input()
-         handled = .true.
-      end if
-      call update_cmd_preview()
+       else if (key_code == 11) then
+          call on_alt_input()
+          handled = .true.
+       else if (key_code == 20) then ! Ctrl+T -> Switch TUI style
+          call on_style_toggle()
+          handled = .true.
+       end if
+       call update_cmd_preview()
    end subroutine on_tui_key
 
    subroutine on_tui_wheel(row, col, delta, handled)
@@ -1113,12 +1118,12 @@ contains
       call add_pill_btn(45, 10, 'Next', on_help_next, COLOR_CYAN, '/btn_next/')
       call add_pill_btn(56, 9, 'Pad', on_alt_input, COLOR_CYAN, '/btn_pad/')
       call add_pill_btn(66, 10, 'More', on_more_toggle, COLOR_YELLOW, '/btn_more/')
-      call add_pill_btn(2, 12, 'Color', on_color_toggle, COLOR_CYAN, '/btn_color/')
-      call add_pill_btn(15, 12, 'Shell', on_shell, COLOR_YELLOW, '/btn_shell/')
-      call add_pill_btn(28, 14, 'Capture', on_capture, COLOR_GREEN, '/btn_cap/')
-      call add_pill_btn(43, 11, 'Back', on_more_toggle, COLOR_YELLOW, '/btn_back/')
+      call add_pill_btn(2,  12, 'Color',   on_color_toggle, COLOR_CYAN,   '/btn_color/')
+      call add_pill_btn(15, 12, 'Shell',   on_shell,        COLOR_YELLOW, '/btn_shell/')
+      call add_pill_btn(28, 14, 'Capture', on_capture,      COLOR_GREEN,  '/btn_cap/')
+      call add_pill_btn(43, 12, 'Style',   on_style_toggle, COLOR_CYAN,   '/btn_style/')
+      call add_pill_btn(56, 11, 'Back',    on_more_toggle,  COLOR_YELLOW, '/btn_back/')
    end subroutine add_tui_buttons
-
 
    subroutine on_alt_input()
       integer :: fidx
@@ -1474,6 +1479,10 @@ contains
       end do
    end function join_csv_tokens
 
+   subroutine on_style_toggle()
+      switch_style_requested = .true.
+      call scr%quit()
+   end subroutine on_style_toggle
 
    subroutine scroll_cmd_preview(delta)
       integer, intent(in) :: delta
