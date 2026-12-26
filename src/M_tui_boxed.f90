@@ -319,6 +319,7 @@ contains
             if (len(rest) > 0) then
                if (rest(1:1) == ',') rest = adjustl(rest(2:))
             end if
+            rest = fix_nml_spacing(rest)
 
             if (index(rest, 'arg=') == 0 .and. index(rest, 'ARG=') == 0) then
                sp = scan(rest, ' ,')
@@ -363,6 +364,30 @@ contains
       end do
       clean_help = clean_help(1:clean_cnt)
    end subroutine parse_help_and_metadata
+
+! Inserts a space if M_CLI2 line continuation glued a key= right onto a preceding token
+   pure function fix_nml_spacing(s) result(out)
+      character(len=*), intent(in)  :: s
+      character(len=:), allocatable :: out
+      integer                       :: k, n
+      logical                       :: in_q
+      character(len=1)              :: ch, prev
+      n = len_trim(s)
+      out = ''
+      in_q = .false.
+      prev = ' '
+      do k = 1, n
+         ch = s(k:k)
+         if (ch == '"') in_q = .not. in_q
+         if (.not. in_q .and. prev >= '0' .and. prev <= '9' .and. &
+            ((ch >= 'a' .and. ch <= 'z') .or. (ch >= 'A' .and. ch <= 'Z'))) then
+            out = out // ' ' // ch
+         else
+            out = out // ch
+         end if
+         prev = ch
+      end do
+   end function fix_nml_spacing
 
    subroutine sort_metadata_by_order()
       integer          :: i, j

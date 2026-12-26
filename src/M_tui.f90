@@ -158,8 +158,12 @@ contains
          if (row_hit >= 1 .and. row_hit <= vis_rows) then
             idx = this%scroll_offset + row_hit
             if (idx >= 1 .and. idx <= size(this%items)) then
-               this%selected = idx
-               call select_argument_slot(idx, move_focus=.true.)
+               if (this%selected == idx) then
+                  call select_argument_slot(idx, move_focus=.true.)
+               else
+                  this%selected = idx
+                  call select_argument_slot(idx, move_focus=.false.)
+               end if
                handled = .true.
             end if
          end if
