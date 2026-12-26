@@ -5,8 +5,7 @@
 
 program demo_tui
    use, intrinsic :: iso_fortran_env, only : output_unit
-   use M_CLI2, only : set_args, set_menu, iget, rget, sget, lget, unnamed
-   use M_tui,  only : cli2_tui_menu
+   use M_TUI2, only : set_args, set_menu, iget, rget, sget, lget, unnamed
    implicit none
 
    character(len=80), allocatable :: help_text(:), version_text(:)
@@ -67,9 +66,6 @@ program demo_tui
       'Version:     1.0.0', &
       'Description: M_CLI2 + M_tui interactive form showcase' &
       ]
-
-   ! Register the M_tui menu handler before calling set_args()
-   call set_menu(cli2_tui_menu)
 
    call set_args( &
       '--title "Simulation Run" ' // &

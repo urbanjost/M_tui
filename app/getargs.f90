@@ -1,10 +1,13 @@
-
-!> If used in a pipe or with a heredoc perform command line parsing and 
+!> If used in a pipe or with a heredoc perform command line parsing and
 !  generate corresponding TUI
-!  If used with stdin optionally provide demo (--demo) or command help text (--help)
+!
+!  If used with stdin optionally provide demo (--demo) or command help
+!  text (--help)
+!
 program getargs
    use, intrinsic :: iso_fortran_env, only : stdin => input_unit, stdout => output_unit, stderr => error_unit
-   use M_TUI2, only : set_args, set_menu, lget, unnamed
+   use M_CLI2, only : set_args_cli2 => set_args             ! use this for the initial --demo check
+   use M_TUI2, only : set_args, set_menu, lget, unnamed     ! use M_TUI2 set_args for the real prototype
    use M_tui,  only : cli2_tui_export_shell, stdin_is_tty
    implicit none
 
@@ -13,16 +16,16 @@ program getargs
    integer                       :: i
    integer                       :: ier
 !===============================================================================
-   ! set -? as a null operator and then call to see if --demo or --help set
+   ! Check --demo / --help without triggering the TUI yet
    call set_menu(cli2_null_menu)
    call set_standard_help(help_text)
-   call set_args('--demo F ',help_text)
+   call set_args_cli2('--demo F ', help_text)
    if ( lget('demo') ) then
-         call load_demo_spec(command_prototype, help_text)
-         call set_args(command_prototype, help_text=help_text, cmd='-?=T')
-         ! output sample bash(1) declare statements for demo screen
-         call cli2_tui_export_shell(command_prototype, help_text, unit_num=stdout)
-         stop 0
+      call load_demo_spec(command_prototype, help_text)
+      call set_args(command_prototype, help_text=help_text, cmd='-?=T')
+      ! output sample bash(1) declare statements for demo screen
+      call cli2_tui_export_shell(command_prototype, help_text, unit_num=stdout)
+      stop 0
    end if
 !===============================================================================
 !   ! If stdin is an interactive terminal (no heredoc or pipe), stop
@@ -48,7 +51,7 @@ contains
 
    !> null procedure to make -? into a temporary noop
    subroutine cli2_null_menu(spec)
-   use M_CLI2, only : cli_spec_t
+      use M_CLI2, only : cli_spec_t
       type(cli_spec_t), intent(inout) :: spec
    end subroutine cli2_null_menu
 
@@ -89,70 +92,70 @@ contains
          ' --internal 0'
 
       htxt = [character(len=96) :: &
-         'NAME                                                                               ', & 
-         '   getargs --demo - Interactive widget showcase for every supported type           ', & 
-         '                                                                                   ', & 
-         'DESCRIPTION                                                                        ', & 
-         '   Select any field and click [ Pad ] (or press Ctrl+K) to launch its              ', & 
-         '   specialized modal picker (Calculator, File/Dir Browser, Calendar, or Keyboard). ', & 
-         '                                                                                   ', & 
+         'NAME                                                                               ', &
+         '   getargs --demo - Interactive widget showcase for every supported type           ', &
+         '                                                                                   ', &
+         'DESCRIPTION                                                                        ', &
+         '   Select any field and click [ Pad ] (or press Ctrl+K) to launch its              ', &
+         '   specialized modal picker (Calculator, File/Dir Browser, Calendar, or Keyboard). ', &
+         '                                                                                   ', &
          '.help arg="verbose"   label="Verbose Logging (Boolean)" order=10 &                 ', &
-         '  description="Toggle T/F with Space, Enter, or mouse click"                       ', & 
-         '   -v, --verbose       Enable verbose diagnostic output.                           ', & 
-         '                                                                                   ', & 
+         '  description="Toggle T/F with Space, Enter, or mouse click"                       ', &
+         '   -v, --verbose       Enable verbose diagnostic output.                           ', &
+         '                                                                                   ', &
          '.help arg="count"     label="Sample Count (Scalar Number)" order=20 &              ', &
-         '  description="Press [ Pad ] to open the scientific calculator"                    ', & 
-         '   -n, --count N       Number of samples to process (default: 10).                 ', & 
-         '                                                                                   ', & 
+         '  description="Press [ Pad ] to open the scientific calculator"                    ', &
+         '   -n, --count N       Number of samples to process (default: 10).                 ', &
+         '                                                                                   ', &
          '.help arg="coords"    label="3D Coordinates (Numeric Array)" order=30 &            ', &
-         '  description="Comma-separated numbers; [ Pad ] opens keyboard editor"             ', & 
-         '   -p, --coords X,Y,Z  Spatial coordinates (default: 1.5,2.5,3.5).                 ', & 
-         '                                                                                   ', & 
+         '  description="Comma-separated numbers; [ Pad ] opens keyboard editor"             ', &
+         '   -p, --coords X,Y,Z  Spatial coordinates (default: 1.5,2.5,3.5).                 ', &
+         '                                                                                   ', &
          '.help arg="mode"      label="Solver Mode (Dropdown Choices)" order=40 &            ', &
          '  choices="fast,balanced,accurate" &                                               ', &
-         '  description="Press Enter/Space or click to open dropdown list"                   ', & 
-         '   -m, --mode MODE     Selects fast, balanced, or accurate.                        ', & 
-         '                                                                                   ', & 
+         '  description="Press Enter/Space or click to open dropdown list"                   ', &
+         '   -m, --mode MODE     Selects fast, balanced, or accurate.                        ', &
+         '                                                                                   ', &
          '.help arg="title"     label="Report Title (String)" order=50 &                     ', &
-         '  description="Double-quoted string; [ Pad ] opens full virtual keyboard"          ', & 
-         '   -t, --title STR     Banner title for the output report.                         ', & 
-         '                                                                                   ', & 
+         '  description="Double-quoted string; [ Pad ] opens full virtual keyboard"          ', &
+         '   -t, --title STR     Banner title for the output report.                         ', &
+         '                                                                                   ', &
          '.help arg="infile"    label="Input File (type=file)" type="file" order=60 &        ', &
-         '  description="Press [ Pad ] to launch interactive file browser"                   ', & 
-         '   -i, --infile FILE   Input source file path.                                     ', & 
-         '                                                                                   ', & 
+         '  description="Press [ Pad ] to launch interactive file browser"                   ', &
+         '   -i, --infile FILE   Input source file path.                                     ', &
+         '                                                                                   ', &
          '.help arg="outdir"    label="Output Directory (type=dir)" type="dir" order=70 &    ', &
-         '  description="Press [ Pad ] to launch directory-only browser"                     ', & 
-         '   -o, --outdir DIR    Destination output directory.                               ', & 
-         '                                                                                   ', & 
+         '  description="Press [ Pad ] to launch directory-only browser"                     ', &
+         '   -o, --outdir DIR    Destination output directory.                               ', &
+         '                                                                                   ', &
          '.help arg="start_date" label="Start Date (type=date)" type="date" order=80 &       ', &
-         '  description="Press [ Pad ] to open YYYY-MM-DD calendar picker"                   ', & 
-         '   --start_date DATE   Start date in ISO YYYY-MM-DD format.                        ', & 
-         '                                                                                   ', & 
+         '  description="Press [ Pad ] to open YYYY-MM-DD calendar picker"                   ', &
+         '   --start_date DATE   Start date in ISO YYYY-MM-DD format.                        ', &
+         '                                                                                   ', &
          '.help arg="timestamp" label="Timestamp (type=datetime)" type="datetime" order=90 & ', &
-         '  description="Press [ Pad ] to open YYYY-MM-DDTHH:MM:SS date-time picker"         ', & 
-         '   --timestamp TS      Timestamp in ISO YYYY-MM-DDTHH:MM:SS format.                ', & 
-         '                                                                                   ', & 
+         '  description="Press [ Pad ] to open YYYY-MM-DDTHH:MM:SS date-time picker"         ', &
+         '   --timestamp TS      Timestamp in ISO YYYY-MM-DDTHH:MM:SS format.                ', &
+         '                                                                                   ', &
          '.help arg="token"     label="API Secret (secret=T)" secret=T order=100 &           ', &
-         '  description="Masked input field; excluded from top command preview"              ', & 
-         '   --token SECRET      Optional authentication token.                              ', & 
-         '                                                                                   ', & 
+         '  description="Masked input field; excluded from top command preview"              ', &
+         '   --token SECRET      Optional authentication token.                              ', &
+         '                                                                                   ', &
          '.help arg="build_tag" label="Build Tag (readonly=T)" readonly=T order=110 &        ', &
-         '  description="Locked informational field (cannot be edited)"                      ', & 
-         '   --build_tag TAG     Read-only build identifier.                                 ', & 
-         '                                                                                   ', & 
-         '.help arg="internal"  hide=T                                                       ', & 
-         '                                                                                   ', & 
+         '  description="Locked informational field (cannot be edited)"                      ', &
+         '   --build_tag TAG     Read-only build identifier.                                 ', &
+         '                                                                                   ', &
+         '.help arg="internal"  hide=T                                                       ', &
+         '                                                                                   ', &
          '.help arg="unnamed"   label="Extra Files (unnamed)" type="file" order=120 &        ', &
-         '  description="Positional arguments collected into bash unnamed=(...) array"       ', & 
+         '  description="Positional arguments collected into bash unnamed=(...) array"       ', &
          '   FILES...            Optional positional file arguments.                         ', &
-         '                                                                                   ', & 
+         '                                                                                   ', &
          '']
    end subroutine load_demo_spec
 
    subroutine set_standard_help(help_text)
       character(len=:),intent(out),allocatable :: help_text(:)
-      character(len=80), parameter :: doc(*) = [character(len=80) :: &
+      character(len=80), parameter             :: doc(*) = [character(len=80) :: &
          'NAME                                                                             ', &
          '   getargs(1) - [M_tui]Command-line parser and interactive TUI for shell scripts ', &
          '                                                                                 ', &
@@ -236,14 +239,14 @@ contains
          '     getargs --demo  # runs a demonstration input file                           ', &
          '     getargs --help --verbose  # shows you the input used by --demo              ', &
          '']
-         help_text=doc
+      help_text=doc
    end subroutine set_standard_help
 
    subroutine read_help_lines(lun, lines)
-      integer, intent(in) :: lun
+      integer, intent(in)                        :: lun
       character(len=:), allocatable, intent(out) :: lines(:)
-      character(len=:), allocatable :: line, tmp(:)
-      integer :: n, cap, max_w, ios
+      character(len=:), allocatable              :: line, tmp(:)
+      integer                                    :: n, cap, max_w, ios
       cap = 32
       n = 0
       max_w = 1
@@ -269,15 +272,16 @@ contains
          lines = lines(1:n)
       end if
    end subroutine read_help_lines
+
    function getline(line, lun, iostat) result(ier)
       character(len=:), allocatable, intent(out) :: line
-      integer, intent(in), optional :: lun
-      integer, intent(out), optional :: iostat
-      integer :: ier, iostat_local, isize, lun_local
-      character(len=4096) :: message
-      integer, parameter :: buflen = 1024
-      character(len=:), allocatable :: line_local
-      character(len=buflen) :: buffer
+      integer, intent(in), optional              :: lun
+      integer, intent(out), optional             :: iostat
+      integer                                    :: ier, iostat_local, isize, lun_local
+      character(len=4096)                        :: message
+      integer, parameter                         :: buflen = 1024
+      character(len=:), allocatable              :: line_local
+      character(len=buflen)                      :: buffer
       line_local = ''
       ier = 0
       iostat_local = huge(0)
@@ -300,4 +304,5 @@ contains
       line = line_local
       if (present(iostat)) iostat = iostat_local
    end function getline
+
 end program getargs

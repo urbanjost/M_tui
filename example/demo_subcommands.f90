@@ -5,9 +5,8 @@
 
 program demo_subcommands
    use, intrinsic :: iso_fortran_env, only : output_unit, error_unit
-   use M_CLI2, only : set_args, set_menu, get_subcommand, &
+   use M_TUI2, only : set_args, set_menu, get_subcommand, &
       sget, lget, iget, unnamed, remaining
-   use M_tui,  only : cli2_tui_menu
    implicit none
 
    character(len=:), allocatable :: verb
@@ -86,7 +85,6 @@ program demo_subcommands
       ]
 
    ! Register TUI menu handler before parsing subcommand and options
-   call set_menu(cli2_tui_menu)
    verb = get_subcommand()
 
    select case (trim(verb))
