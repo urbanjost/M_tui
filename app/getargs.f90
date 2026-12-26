@@ -2,7 +2,7 @@
 !  generate corresponding TUI
 !
 !  If used with stdin optionally provide demo (--demo) or command help
-!  text (--help)
+!  text (--help)
 !
 program getargs
    use, intrinsic :: iso_fortran_env, only : stdin => input_unit, stdout => output_unit, stderr => error_unit
@@ -22,7 +22,7 @@ program getargs
    call set_args_cli2('--demo F ', help_text)
    if ( lget('demo') ) then
       call load_demo_spec(command_prototype, help_text)
-      call set_args(command_prototype, help_text=help_text, cmd='-?=T')
+      call set_args(command_prototype, help_text=help_text, cmd='-?')
       ! output sample bash(1) declare statements for demo screen
       call cli2_tui_export_shell(command_prototype, help_text, unit_num=stdout)
       stop 0

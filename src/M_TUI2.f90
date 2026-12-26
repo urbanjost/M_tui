@@ -6,6 +6,7 @@ module M_TUI2
    use M_CLI2,      only : print_dictionary
    use M_CLI2,      only : dget, iget, lget, rget, sget, cget
    use M_CLI2,      only : dgets, igets, lgets, rgets, sgets, cgets
+   use M_CLI2,      only : CLI_RESPONSE_FILE, CLI_AUTO_RESPONSE_FILE, CLI_AUTO_QUIET
    use M_tui,       only : cli2_tui_menu, switch_style_requested
    use M_tui_boxed, only : cli2_tui_boxed_menu
    implicit none
@@ -26,10 +27,9 @@ contains
       character(len=*),intent(in),optional              :: prefix
       integer,intent(out),optional                      :: ierr
       character(len=:),intent(out),allocatable,optional :: errmsg
-      character(len=32)                                 :: style
-      integer                                           :: ios
+      character(len=:),allocatable                      :: style
 
-      call get_environment_variable('CLI_TUI_STYLE', style, status=ios)
+      style=get_env('CLI_TUI_STYLE')
       select case (trim(adjustl(style)))
        case ('line', 'LINE')
          ! Keep M_CLI2's built-in line-mode menu
@@ -56,5 +56,37 @@ contains
          current_style = merge(1, 2, current_style == 2)
       end do
    end subroutine cli2_style_dispatcher
+
+   function get_env(NAME,DEFAULT) result(VALUE)
+      character(len=*),intent(in)          :: NAME
+      character(len=*),intent(in),optional :: DEFAULT
+      character(len=:),allocatable         :: VALUE
+      integer                              :: howbig
+      integer                              :: stat
+      integer                              :: length
+      ! get length required to hold value
+      length=0
+      if(NAME /= '')then
+         call get_environment_variable(NAME, length=howbig,status=stat,trim_name=.true.)
+         select case (stat)
+          case (1)
+            !x!print *, NAME, " is not defined in the environment. Strange..."
+            VALUE=''
+          case (2)
+            !x!print *, "This processor doesn't support environment variables. Boooh!"
+            VALUE=''
+          case default
+            ! make string to hold value of sufficient size
+            if(allocated(value))deallocate(value)
+            allocate(character(len=max(howbig,1)) :: VALUE)
+            ! get value
+            call get_environment_variable(NAME,VALUE,status=stat,trim_name=.true.)
+            if(stat /= 0)VALUE=''
+         end select
+      else
+         VALUE=''
+      endif
+      if(VALUE == ''.and.present(DEFAULT))VALUE=DEFAULT
+   end function get_env
 
 end module M_TUI2
