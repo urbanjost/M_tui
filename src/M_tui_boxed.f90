@@ -348,13 +348,13 @@ contains
                      meta(m)%help_line = clean_cnt + 1
                   end if
                end do
-               !clean_cnt = clean_cnt + 1
-               !if (len_trim(description) > 0) then
-               !   clean_help(clean_cnt) = '--- ' // trim(arg) // ': ' // &
-               !      trim(description) // ' ---'
-               !else
-               !   clean_help(clean_cnt) = '--- ' // trim(arg) // ' ---'
-               !end if
+               clean_cnt = clean_cnt + 1
+               if (len_trim(description) > 0) then
+                  clean_help(clean_cnt) = '--- ' // trim(arg) // ': ' // &
+                     trim(description) // ' ---'
+               else
+                  clean_help(clean_cnt) = '--- ' // trim(arg) // ' ---'
+               end if
             end if
          else
             clean_cnt = clean_cnt + 1

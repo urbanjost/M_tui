@@ -81,23 +81,24 @@ contains
       if (n == 0) return
       vis_rows = max(1, this%height - 2)
 
-      if (key_code == KEY_UP) then
+      select case(key_code)
+       case( KEY_UP )
          this%selected = max(1, this%selected - 1)
          call select_argument_slot(this%selected, move_focus=.false.)
          handled = .true.
-      else if (key_code == KEY_DOWN) then
+       case( KEY_DOWN )
          this%selected = min(n, this%selected + 1)
          call select_argument_slot(this%selected, move_focus=.false.)
          handled = .true.
-      else if (key_code == KEY_PGUP) then
+       case(KEY_PGUP)
          this%selected = max(1, this%selected - vis_rows)
          call select_argument_slot(this%selected, move_focus=.false.)
          handled = .true.
-      else if (key_code == KEY_PGDN) then
+       case(KEY_PGDN)
          this%selected = min(n, this%selected + vis_rows)
          call select_argument_slot(this%selected, move_focus=.false.)
          handled = .true.
-      else if (key_code == KEY_ENTER .or. key_code == KEY_RIGHT) then
+       case(KEY_ENTER,KEY_RIGHT)
          target_w = this%selected
          if (target_w >= 1 .and. target_w <= n_form_widgets) then
             if (scr%widgets(target_w)%item%focusable) then
@@ -105,7 +106,7 @@ contains
             end if
          end if
          handled = .true.
-      end if
+      end select
 
       if (this%selected <= this%scroll_offset) then
          this%scroll_offset = max(0, this%selected - 1)
@@ -513,6 +514,13 @@ contains
                      meta(m)%help_line = clean_cnt + 1
                   end if
                end do
+               clean_cnt = clean_cnt + 1
+               if (len_trim(description) > 0) then
+                  clean_help(clean_cnt) = '--- ' // trim(arg) // ': ' // &
+                     trim(description) // ' ---'
+               else
+                  clean_help(clean_cnt) = '--- ' // trim(arg) // ' ---'
+               end if
             end if
          else
             clean_cnt = clean_cnt + 1
@@ -848,14 +856,14 @@ contains
       else if (key_code == KEY_SLEFT .or. key_code == KEY_SRIGHT) then
          call scroll_cmd_preview(merge(-10, 10, key_code == KEY_SLEFT))
          handled = .true.
-       else if (key_code == 11) then
-          call on_alt_input()
-          handled = .true.
-       else if (key_code == 20) then ! Ctrl+T -> Switch TUI style
-          call on_style_toggle()
-          handled = .true.
-       end if
-       call update_cmd_preview()
+      else if (key_code == 11) then
+         call on_alt_input()
+         handled = .true.
+      else if (key_code == 20) then ! Ctrl+T -> Switch TUI style
+         call on_style_toggle()
+         handled = .true.
+      end if
+      call update_cmd_preview()
    end subroutine on_tui_key
 
    subroutine on_tui_wheel(row, col, delta, handled)
@@ -1259,7 +1267,7 @@ contains
                spec%args(cnt)%kind = 'S'
                spec%args(cnt)%is_array = .false.
                spec%args(cnt)%val = quote_cli_str(sget(kname))
-               else if (vstr == 'T' .or. vstr == 'F' .or. vstr == 't' .or. vstr == 'f') then
+            else if (vstr == 'T' .or. vstr == 'F' .or. vstr == 't' .or. vstr == 'f') then
                spec%args(cnt)%kind = 'L'
                spec%args(cnt)%is_array = .false.
                lval = lget(kname)
@@ -1360,7 +1368,7 @@ contains
       out = "'"
       do i = 1, len(s)
          if (s(i:i) == "'") then
-            out = out // "'''"
+            out = out // "'\\''"
          else
             out = out // s(i:i)
          end if
