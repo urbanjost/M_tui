@@ -269,7 +269,18 @@ contains
       form_scroll = 0
       show_more_btns = .false.
       abort_program = .false.
-      scr = screen_t()
+      !<<<<<<<<<<<<<<<<<<<<<<<<<
+      ! Instead of |scr = screen_t()|, explicitly deallocate |scr%widgets| and |scr%prev_buf%cells| and reset scalar fields: 
+      ! to completely avoids gfortran's polymorphic allocatable array assignment causing a segfault
+      ! scr = screen_t() 
+      if (allocated(scr%widgets)) deallocate(scr%widgets)
+      if (allocated(scr%prev_buf%cells)) deallocate(scr%prev_buf%cells)
+      if (allocated(scr%curr_buf%cells)) deallocate(scr%curr_buf%cells)
+      !>>>>>>>>>>>>>>>>>>>>>>>>>
+      scr%focused_idx = 0
+      scr%view_row    = 0
+      scr%view_col    = 0
+      scr%running     = .false.
       call get_term_size(tr, tc)
       if (tr > 0) scr%term_rows = int(tr)
       if (tc > 0) scr%term_cols = int(tc)

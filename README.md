@@ -78,7 +78,13 @@ M_tui  = { git = "https://github.com/urbanjost/M_tui" }
 In your program, change "M_CLI2" to "M_TUI2" ..
 ```fortran
 program my_app
-   use M_TUI2, only : set_args, set_menu, sget, iget, lget
+
+   ! A complete program for defining your command line options and 
+   ! their default values, cracking the command line at run-time 
+   ! and accessing the resulting values as the requested types with
+   ! the option to input the values using a TUI(Terminal User Interface).
+
+   use M_TUI2, only : set_args, sget, iget, lget
    implicit none
 
    call set_args('--name "world" --count 3 --upper F')
@@ -88,6 +94,14 @@ end program my_app
 ```
 Then when you run your program add the "-?" option to invoke screen mode,
 otherwise usage is the same as when using `M_CLI2(3)`.
+
+For all but such simple cases the help text should also be provided 
+using the embedded directives described below as the main purpose of a
+TUI is to provide for the discoverability of arguments and 
+descriptions of arguments and their usage.
+
+Remember when using fpm that options for the invoked program come after
+"--" (and options before "--" are applied to fpm(1) itself) .
 ```bash
 fpm run -- -?
 ```
@@ -179,7 +193,6 @@ be {split,boxed,line} at startup.
 Other pre-defined styles may be added in the future.
 
 Cycle between *split* and *boxed* live inside the TUI by using *Ctrl+T*.
-
 
 ### Acknowledgments
   + John S. Urban
