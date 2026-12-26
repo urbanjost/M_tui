@@ -384,9 +384,10 @@ contains
       integer :: fidx, lidx, vis_rows
       fidx = scr%focused_idx
       if (fidx < 1 .or. fidx > size(scr%widgets)) return
-      if (fidx <= n_form_widgets) then
-         last_input_idx = fidx
-         lidx = scr%find_idx('/arglist/')
+       if (fidx <= n_form_widgets) then
+          last_input_idx = fidx
+          form_scroll = fidx - 1
+          lidx = scr%find_idx('/arglist/')
          if (lidx > 0) then
             select type (al => scr%widgets(lidx)%item)
              type is (arglist_t)
@@ -768,26 +769,24 @@ contains
                w%row = btn_r; w%col = 43; w%visible = s_vis; w%tab_stop = s_vis
             else if (w%id == ucs4_'/btn_back/') then
                w%row = btn_r; w%col = 56; w%visible = s_vis; w%tab_stop = s_vis
-            else
-               f_idx = f_idx + 1
-               if (f_idx > form_scroll .and. f_idx <= form_scroll + vis_slots) then
-                  w%visible = .true.
-                  w%tab_stop = w%focusable
-                  w%row = r
-                  w%col = right_col
-                  w%width = right_w
-                  r = r + 3
-               else
-                  w%visible = .false.
-                  w%tab_stop = .false.
-               end if
-            end if
+             else
+                f_idx = f_idx + 1
+                w%tab_stop = w%focusable
+                if (f_idx > form_scroll .and. f_idx <= form_scroll + vis_slots) then
+                   w%visible = .true.
+                   w%row = r
+                   w%col = right_col
+                   w%width = right_w
+                   r = r + 3
+                else
+                   w%visible = .false.
+                end if
+             end if
          end associate
       end do
       call update_cmd_preview()
       call update_desc_box()
    end subroutine layout_widgets
-
 
    subroutine update_desc_box()
       integer                       :: didx, m, slot_idx
