@@ -192,11 +192,11 @@ fpm run -- getargs --demo
 
 M_tui has two dependencies: M_boxes and M_CLI2. Cloning all three and
  installing the commands available in each lets you utilize the full
-potential of the combined packages.
+potential of the combined packages.
 
-The example script *`full_stack_demo.sh`* is a complete, runnable
+The example script *`full_stack_demo.sh`* is a complete, runnable
 showcase script illustrating this you can run once you install M_CLI2,
-M_boxes, and M_tui.
+M_boxes, and M_tui.
 
 It demonstrates the unique strength of the combined ecosystem: *a
 single command specification* drives CLI parsing, `--help`, a full-
