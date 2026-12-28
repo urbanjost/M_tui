@@ -194,19 +194,19 @@ M_tui has two dependencies: M_boxes and M_CLI2. Cloning all three and
  installing the commands available in each lets you utilize the full
 potential of the combined packages.
 
-The example script *|full_stack_demo.sh|* is a complete, runnable
+The example script *`full_stack_demo.sh`* is a complete, runnable
 showcase script illustrating this you can run once you install M_CLI2,
 M_boxes, and M_tui.
 
 It demonstrates the unique strength of the combined ecosystem: *a
-single command specification* drives CLI parsing, |--help|, a full-
-screen TUI form (|getargs|), automatic Bash tab-completion (|bashc|),
-and interactive shell widgets (|tui_choose|, |tui_confirm|, |tui_log|)—
+single command specification* drives CLI parsing, `--help`, a full-
+screen TUI form (`getargs`), automatic Bash tab-completion (`bashc`),
+and interactive shell widgets (`tui_choose`, `tui_confirm`, `tui_log`)—
 with zero external dependencies. 
 
 This shows every TUI building block in context:* Users can immediately
-see how |getargs| handles structured parameters while |tui_choose|,
-|tui_confirm|, and |tui_log| handle dynamic runtime lists, multi-
+see how `getargs` handles structured parameters while `tui_choose`,
+tui_confirm`, and `tui_log` handle dynamic runtime lists, multi-
 line confirmation gates, and searchable output reports. 
 
 ### Acknowledgments
