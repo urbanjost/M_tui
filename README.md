@@ -4,86 +4,69 @@
 #### From Buller, W. L. "A History of the Birds of New Zealand. 2nd ed. (London, 1888)"
 
 A drop-in interactive Terminal User Interface (TUI) panel generator
-for [`M_CLI2`](https://github.com/urbanjost.com/M_CLI2).
+for [`M_CLI2`](https://github.com).
 
-The `M_TUI2(3)` module automatically generates a TUI (Terminal User
-Interface) based on a command line defined using the CLI parser `M_CLI2`
-by calling the TUI builder module [`M_boxes`](https://github.com/urbanjost/M_boxes), the CLI (Command Line Interface) argument parser M_CLI2(3) and at least
-one of the styles available (M_tui.f90, M_tui_boxed.f90, ...).
+`M_TUI2(3)` automatically generates an interactive terminal interface from
+any command line defined with `M_CLI2(3)`, using [`M_boxes`](https://github.com)
+for zero-dependency UTF-8 rendering and offering switchable layout styles
+(`M_tui` split-pane and `M_tui_boxed` stacked cards, plus `M_CLI2`'s built-in
+line mode).
 
-By changing any program using `M_CLI2` to use `M_TUI2`, users can pass `-?` or
-`--post` on the command line to inspect, edit, and launch commands from
-a full-screen, keyboard- and mouse-driven terminal panel — including
-subcommand programs like the Fortran Package Manager (`fpm`).
-
-If you take advantage of state and option specifications which can be
-imbedded in the help text you can make the help text context-sensitive
-and apply specific attributes to your input files including supressing
-them from the TUI, making them "secret" so only asterisks appear as you
-enter data, ...
-
-Identifying the argument's type beyond the built-in ability to discern
-boolean from string from numeric value (for example by marking it as a
-date or time value) allows the TUI interface to provide appropriate widget
-panels to assist in inputting values, allows the panel to automatically
-go forward to the associated help text, and provides for validating
-menus and providing a predefined set of allowed values. The directives
-will not display in the help text when in command line mode.
+By changing `use M_CLI2` to `use M_TUI2` in any Fortran program -—or by
+invoking `getargs(1)` from a shell script—users can pass `-?` or `--post`
+on the command line to inspect, edit, and run commands from a full-screen,
+keyboard- and mouse-driven terminal panel, including multi-subcommand tools
+like `fpm`.
 
 ![demo_tui screenshot](docs/images/demo_tui.png)
 
 ## Features
 
-* **Drop-in `M_CLI2` integration**: Register `cli2_tui_menu` via `call
-  set_menu(cli2_tui_menu)` before calling `set_args(...)`. No changes to
-  existing `iget`, `rget`, `sget`, `lget`, or `unnamed` calls are required.
+* **One-Line `M_CLI2` Drop-In**: Replace `use M_CLI2` with `use M_TUI2`.
+  No changes to existing `set_args`, `get_args`, `iget`, `rget`, `sget`,
+  `lget`, or `unnamed` calls are required.
 
-* **Automatic widget mapping**: Maps `M_CLI2` prototypes to checkboxes
+* **Automatic Widget Mapping**: Maps `M_CLI2` prototypes to checkboxes
   (`L`), dropdown selectors (`choices="..."`), masked password fields
   (`secret=T`), read-only fields (`readonly=T`), text/numeric inputs,
   and a positional `unnamed` field.
 
-* **Specialized modal pickers (`[ Pad ]` / `Ctrl+K`)**: Opens a scientific
+* **Specialized Modal Pickers (`[ Pad ]` / `Ctrl+K`)**: Opens a scientific
   calculator for scalar numbers, an interactive file/directory browser
-  (`type="file"` / `type="dir"`), a calendar/clock picker (`type="date"` /
-  `type="datetime"`), or a full on-screen virtual keyboard.
+  (`type="file"` / `type="dir"`) with prefix and wildcard filtering, a
+  calendar/clock picker (`type="date"` / `type="datetime"`), or a full
+  on-screen virtual keyboard.
 
-* **Optional `.help` metadata directives**: Enrich your existing
-  `help_text` array with namelist-style `.help` directives (`label`,
-  `description`, `choices`, `type`, `order`, `secret`, `readonly`, `hide`).
-  `.help` lines are automatically hidden from standard `--help` output.
+* **Unified `vi(1)` / `less(1)` / `more(1)` Navigation & `/` Search**:
+  Both the left `Arguments` menu and the `Help` manual pane support
+  standard pager scrolling (`j`/`k`/`e`/`y`, `Ctrl+E`/`Ctrl+Y`/`Ctrl+D`/`Ctrl+U`/`Ctrl+F`/`Ctrl+B`,
+  `g`/`G`) and case-insensitive `/` / `?` incremental search (`n`/`N`).
 
-* **Live command preview**: Displays the active program/subcommand and
+* **Optional `.help` Metadata Directives**: Enrich your `help_text(:)`
+  array with namelist-style `.help` directives (`label`, `description`,
+  `choices`, `type`, `order`, `secret`, `readonly`, `hide`). `.help`
+  lines are automatically stripped from standard `--help` output.
+
+* **Live Command Preview**: Displays the active program/subcommand and
   composed command line on Row 1 as values change.
 
-* **Smart Help & 80-column action bar**: Automatically displays your
-  manual below the form when parameters fit on screen (or collapses it
-  when parameters overflow), with a `[ Help ]` toggle and a `[ More ]`
-  bar for `[ Color ]`, `[ Shell ]`, and `[ Capture ]`.
+* **Multiple Live Styles (`Ctrl+T`)**: Switch between `split` (left
+  argument index + right form) and `boxed` (stacked cards) on the fly,
+  or start in `line` mode via `CLI_TUI_STYLE=line`.
 
-* **Terminal-theme friendly**: Supports live color/monochrome toggling
-  (`[ Color ]` or `Ctrl+L`) and honors the `NO_COLOR` and `M_BOXES_MONO`
-  environment variables.
-
-## Quick Start
+## Quick Start (Fortran)
 
 Add `M_tui` to your `fpm.toml`:
 
 ```toml
 [dependencies]
-M_tui  = { git = "https://github.com/urbanjost/M_tui" }
+M_tui = { git = "https://github.com" }
 ```
 
--->
-In your program, change "M_CLI2" to "M_TUI2" ..
+In your program, use `M_TUI2` instead of `M_CLI2`:
+
 ```fortran
 program my_app
-
-   ! A complete program for defining your command line options and 
-   ! their default values, cracking the command line at run-time 
-   ! and accessing the resulting values as the requested types with
-   ! the option to input the values using a TUI(Terminal User Interface).
-
    use M_TUI2, only : set_args, sget, iget, lget
    implicit none
 
@@ -92,55 +75,65 @@ program my_app
    print *, trim(sget('name')), iget('count'), lget('upper')
 end program my_app
 ```
-Then when you run your program add the "-?" option to invoke screen mode,
-otherwise usage is the same as when using `M_CLI2(3)`.
 
-For all but such simple cases the help text should also be provided 
-using the embedded directives described below as the main purpose of a
-TUI is to provide for the discoverability of arguments and 
-descriptions of arguments and their usage.
+Run normally on the command line, or append `-?` / `--post` to open the
+interactive TUI:
 
-Remember when using fpm that options for the invoked program come after
-"--" (and options before "--" are applied to fpm(1) itself) .
 ```bash
 fpm run -- -?
 ```
-You can provide your own program to handle the argument table instead of
-using the TUI interfaces provided. You could use the hook into `M_CLI2(3)`
-to validate arguments or call a GUI or initialize a log entry. In that
-case you would leave your M_CLI2(3) USE statement as-is and provide a
-procedure to pass to `set_menu(3)`.
 
-In your program, register `cli2_tui_menu` before `set_args()`:
+### Custom `set_menu` Hooks
+If you want to supply your own TUI/GUI front-end, log invocations, or
+enforce custom validation rules before execution, keep `use M_CLI2` and
+register your own callback via `set_menu(my_handler)` before `set_args(...)`.
 
-```fortran
-program my_app
-   use M_CLI2, only : set_args, set_menu, sget, iget, lget
-   use M_tui,  only : cli2_tui_menu
-   implicit none
+## Quick Start (Bash + `getargs` + `bashc`)
 
-   call set_menu(cli2_tui_menu)
-   call set_args('--name "world" --count 3 --upper F')
-
-   print *, trim(sget('name')), iget('count'), lget('upper')
-end program my_app
-```
-
-## EXAMPLES
-
-Try the included examples and shell helper:
+`getargs(1)` brings the exact same `M_CLI2` + `M_TUI2` interface to shell
+scripts, and `bashc(1)` generates matching bash tab-completion from the
+same specification:
 
 ```bash
-fpm run --example demo_tui -- -?
-fpm run --example demo_subcommands -- build -?
-fpm run -- getargs --demo
+#!/bin/bash
+SPEC=\$(cat <<'EOF'
+-l F --title:t "Monthly Report" --mode:m "balanced" --infile:i "*.csv" --date "2026-12-28"
+.help
+NAME
+   report.sh - Generate a formatted summary report
+.help arg="l"      label="Verbose Output"  description="Print detailed progress"
+.help arg="title"  label="Report Title"    description="Banner header text"
+.help arg="mode"   label="Solver Mode"     choices="fast,balanced,accurate"
+.help arg="infile" label="Input CSV File"  type="file"
+.help arg="date"   label="Run Date"        type="date"
+EOF
+)
+
+# Optional: generate bash completion on demand
+if [[ "\$1" == "--generate-completion" ]]; then
+   printf '%s\n' "\(SPEC" \vert{} bashc --name "\)(basename "\$0")"
+   exit 0
+fi
+
+_opts=\$(printf '%s\n' "\(SPEC" \vert{} getargs "\)@")
+_rc=\$?
+if (( _rc != 0 )); then
+   [[ -n "\(_opts" ]] && printf '\%s\n' "\)_opts"
+   exit \$(( _rc == 2 ? 0 : _rc ))
+fi
+eval "\$_opts"
+unset _opts _rc
+
+echo "title=\$title mode=mode infile=infile date=date verbose=l"
 ```
+
+Run `./report.sh -?` to edit parameters interactively, or generate tab
+completion with `./report.sh --generate-completion > ~/.local/share/bash-completion/completions/report.sh`.
 
 ## `.help` Directives
 
-Lines in your `M_CLI2` `help_text(:)` array that begin with `.help`
-customize how arguments appear in the TUI while remaining hidden from
-display when a conventional --help parameter is used:
+Lines in `help_text(:)` starting with `.help` configure TUI widgets
+and `bashc(1)` completions while remaining hidden from `--help` output:
 
 ```fortran
 help_text = [character(len=80) :: &
@@ -165,36 +158,58 @@ help_text = [character(len=80) :: &
 
 ## Controls & Environment Variables
 
-### Navigation & Actions
-* **`Tab` / `Shift-Tab`**: Cycle forward/backward across parameters, Help pane, and visible action buttons.
-* **`Up` / `Down` Arrows**: Move between parameters or scroll options/help text inside dropdowns and the Help pane.
-* **`PgUp` / `PgDn` / `Home` / `End` / Mouse Wheel**: Scroll the parameter list or Help manual (`g`/`G`/`b`/`f`/`j`/`k` also work in the Help pane).
-* **`Shift+Left` / `Shift+Right`**: Pan the top command preview horizontally when long.
-* **`Enter` / `Space`**: Toggle checkboxes, open/select dropdown items, or activate buttons.
-* **`[ Pad ]` / `Ctrl+K`**: Open the specialized modal picker for the focused input field.
+### Navigation & Pager Actions
+* **`Tab` / `Shift+Tab`**: Cycle focus across the `Arguments` list, active input widgets, `Help` pane, and action buttons.
+* **`Up` / `Down` / `j` / `k` / `e` / `y` / `Ctrl+E` / `Ctrl+Y`**: Move selection in `Arguments` or scroll 1 line in `Help`.
+* **`PgUp` / `PgDn` / `b` / `f` / `Ctrl+B` / `Ctrl+F`**: Scroll 1 page up/down in `Arguments` or `Help`.
+* **`d` / `u` / `Ctrl+D` / `Ctrl+U`**: Scroll half-page down/up in `Arguments` or `Help`.
+* **`g` / `Home`, `G` / `End`**: Jump to top/first or bottom/last item.
+* **`/` or `?`**: Incremental forward or backward search (`n` = next match, `N` = previous match, `Esc` = cancel).
+* **`Enter` / `Right` Arrow**: Jump from `Arguments` into the selected field's input widget (or toggle checkboxes/dropdowns).
+* **`Left` Arrow**: Return from a non-text widget back to the `Arguments` list.
+* **`Shift+Left` / `Shift+Right`**: Pan the Row 1 command preview horizontally.
+* **`[ Pad ]` / `Ctrl+K`**: Open the specialized modal picker (`M_numpad`, `M_filepicker`, `M_datepicker`, or `M_keyboard`).
 * **`[ Run ]`**: Apply edited values and continue running the program.
 * **`[ Stop ]` / `Esc` / `Ctrl+Q`**: Abort the program without running.
 * **`[ Help ]` / `[ Prev ]` / `[ Next ]`**: Toggle or page through the Help manual.
 * **`[ More ]` -> `[ Color ]` / `Ctrl+L`**: Toggle between color and monochrome (`NO_COLOR`) rendering.
 * **`[ More ]` -> `[ Shell ]`**: Run an interactive shell command or subshell and return to the TUI.
 * **`[ More ]` -> `[ Capture ]` / `Ctrl+S`**: Save a numbered ANSI screenshot (`tui_capture_001.ansi`).
+* **`[ More ]` -> `[ Style ]` / `Ctrl+T`**: Toggle live between `split` and `boxed` TUI layouts.
 
 ### Environment Variables
+* **`CLI_TUI_STYLE`**: Startup interface style: `split` (default), `boxed`, or `line`.
+* **`NO_COLOR`** or **`M_BOXES_MONO`**: When set (non-empty), starts in monochrome mode using bold and inverse attributes only.
 
-+ **`NO_COLOR`** or **`M_BOXES_MONO`**: When set (non-empty), starts
-the TUI in monochrome mode using bold and inverse attributes only.
+## Examples
 
-Cycle between color and monochrome live inside the TUI by using *Ctrl+L*
+```bash
+fpm run --example demo_tui -- -?
+fpm run --example demo_subcommands -- build -?
+fpm run -- getargs --demo
+```
+## Fully utilizing the CLI/TUI ecosystem
 
-Setting `CLI_TUI_STYLE=boxed` switches between the default compact shaded
-layout and the rounded-card layout without recompiling. CLI_TUI_STYLE may
-be {split,boxed,line} at startup.
+M_tui has two dependencies: M_boxes and M_CLI2. Cloning all three and
+ installing the commands available in each lets you utilize the full
+potential of the combined packages.
 
-Other pre-defined styles may be added in the future.
+The example script *|full_stack_demo.sh|* is a complete, runnable
+showcase script illustrating this you can run once you install M_CLI2,
+M_boxes, and M_tui.
 
-Cycle between *split* and *boxed* live inside the TUI by using *Ctrl+T*.
+It demonstrates the unique strength of the combined ecosystem: *a
+single command specification* drives CLI parsing, |--help|, a full-
+screen TUI form (|getargs|), automatic Bash tab-completion (|bashc|),
+and interactive shell widgets (|tui_choose|, |tui_confirm|, |tui_log|)—
+with zero external dependencies. 
+
+This shows every TUI building block in context:* Users can immediately
+see how |getargs| handles structured parameters while |tui_choose|,
+|tui_confirm|, and |tui_log| handle dynamic runtime lists, multi-
+line confirmation gates, and searchable output reports. 
 
 ### Acknowledgments
-  + John S. Urban
-  + *Google Gemini*
----
+* John S. Urban
+* *Google Gemini*
+|

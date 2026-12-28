@@ -198,6 +198,11 @@ contains
          '   * hide=T              Omits internal option from TUI and shell export         ', &
          '   * arg="unnamed"       Customizes positional arguments (unnamed array)         ', &
          '                                                                                 ', &
+         '   If type="file"|"dir" any non-blank initial value in the prototype will be     ', &
+         '   treated as a prefix or a simple globbing pattern (using "*" to represent any  ', &
+         '   string and "?" to represent any character). So "*.?90" would mean any file    ', &
+         '   having a three-character suffix ending in "90", for example.                  ', &
+         '                                                                                 ', &
          'BUILTIN OPTIONS (AUTOMATICALLY AVAILABLE TO CALLERS)                             ', &
          '   -?, --post      Open interactive TUI form on /dev/tty                         ', &
          '   -h, --help      Display help text (exit status 2)                             ', &
@@ -229,11 +234,11 @@ contains
          ' echo "l=$l title=$title p=(${p[*]}) infile=$infile date=$date"                  ', &
          ' echo "positional=(${unnamed[*]})"                                               ', &
          '                                                                                 ', &
-         'ADDITION INFORMATION                                                             ', &
+         'ADDITIONAL INFORMATION                                                           ', &
          '                                                                                 ', &
          ' getargs(1) is normally run without options reading from a "here" document.      ', &
          ' These following special options provide usage information and an extensive      ', &
-         ' input file sample that demonstrates nearly all getarg(1) features:              ', &
+         ' input file sample that demonstrates nearly all getargs(1) features:             ', &
          '                                                                                 ', &
          '     getargs --help  # displays usage information for the getargs(1) command     ', &
          '     getargs --demo  # runs a demonstration input file                           ', &
