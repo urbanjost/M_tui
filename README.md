@@ -198,6 +198,20 @@ The example script *`full_stack_demo.sh`* is a complete, runnable showcase
 script illustrating this you can run once you install M_CLI2, M_boxes,
 and M_tui.
 
+```bash
+# install bashc(1) for generating bash auto-completion files
+git clone https://github.com/urbanjost/M_CLI2
+cd M_CLI2;fpm install
+
+# install the TUI panel commands for use in shell scripts
+git clone https://github.com/urbanjost/M_boxes
+cd M_CLI2;fpm install
+
+# install getargs(1)
+git clone https://github.com/urbanjost/M_tui
+cd M_CLI2;fpm install
+```
+
 It demonstrates the unique strength of the combined ecosystem: *a single
 command specification* drives CLI parsing, `--help`, a full-screen
 TUI form (`getargs`), automatic Bash tab-completion (`bashc`), and
