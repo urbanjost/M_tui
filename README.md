@@ -176,10 +176,14 @@ help_text = [character(len=80) :: &
 * **`[ More ]` -> `[ Shell ]`**: Run an interactive shell command or subshell and return to the TUI.
 * **`[ More ]` -> `[ Capture ]` / `Ctrl+S`**: Save a numbered ANSI screenshot (`tui_capture_001.ansi`).
 * **`[ More ]` -> `[ Style ]` / `Ctrl+T`**: Toggle live between `split` and `boxed` TUI layouts.
+* **`[ More ]` -> `[ Theme ]`**: Cycle live through the built-in color themes (`dark` -> `mc` -> `light` -> `terminal`).
 
 ### Environment Variables
 * **`CLI_TUI_STYLE`**: Startup interface style: `split` (default), `boxed`, or `line`.
 * **`NO_COLOR`** or **`M_BOXES_MONO`**: When set (non-empty), starts in monochrome mode using bold and inverse attributes only.
+* **`M_BOXES_THEME`**: Select a built-in color theme (`dark`, `mc`, `light`, or `terminal`) or supply custom 256-color namelist overrides (e.g., `M_BOXES_THEME='canvas_bg=234 panel_bg=236 focus_fg=220'`).
+The keywords available are:
+**name, canvas_bg, panel_bg, bar_bg, bar_fg, text_fg, value_fg, focus_fg, ok_fg, warn_fg**.
 
 ## Examples
 
@@ -226,4 +230,3 @@ confirmation gates, and searchable output reports.
 ### Acknowledgments
 * John S. Urban
 * *Google Gemini*
-|

@@ -13,6 +13,6 @@ enter an argument field the help for that argument appears.
 ```bash
 git clone https://github.com/urbanjost/M_tui
 cd M_tui/bootstrap_fpm_with_tui
-gfortran -g -fbacktrace -fcheck=all -ffpe-trap=invalid,zero,overflow term_raw.c fpm_tui.F90 -o fpm
+gfortran -g -fbacktrace -fcheck=all -ffpe-trap=invalid,zero,overflow screen.c fpm_tui.F90 -o fpm
 ./fpm build -?
 ```

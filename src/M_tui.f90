@@ -170,11 +170,12 @@ contains
       end if
    end subroutine al_handle_mouse
 
+
    subroutine al_draw(this, buf)
       class(arglist_t), intent(in)      :: this
       type(screen_buf_t), intent(inout) :: buf
       integer                           :: vis_rows, i, idx, total, max_c, thumb_r, fg
-      logical                           :: is_sel
+      logical                           :: is_sel, is_mod
 
       call this%draw_border(buf)
       vis_rows = this%height - 2
@@ -186,30 +187,65 @@ contains
          idx = this%scroll_offset + i
          if (idx <= total) then
             is_sel = (idx == this%selected)
-            fg = merge(COLOR_YELLOW, COLOR_WHITE, is_sel)
+            is_mod = is_slot_modified(idx)
+            if (is_sel) then
+               fg = global_theme%focus_fg
+            else if (is_mod) then
+               fg = global_theme%ok_fg
+            else
+               fg = this%fg_color
+            end if
             max_c = min(len(this%items(idx)%text), this%width - 5)
             call buf%put_string(this%row + i, this%col + 2, &
                repeat(ucs4_" ", this%width - 4), fg=fg, bg=this%bg_color, inverse=is_sel)
             if (is_sel) then
                call buf%put_char(this%row + i, this%col + 1, char(int(z'25B8'), ucs4), &
-                  fg=COLOR_YELLOW, bg=this%bg_color, bold=.true., inverse=.true.)
+                  fg=global_theme%focus_fg, bg=this%bg_color, bold=.true., inverse=.true.)
+            else if (is_mod) then
+               call buf%put_char(this%row + i, this%col + 1, ucs4_"*", &
+                  fg=global_theme%ok_fg, bg=this%bg_color, bold=.true.)
             end if
             call buf%put_string(this%row + i, this%col + 2, &
                this%items(idx)%text(1:max_c), &
-               fg=fg, bg=this%bg_color, bold=is_sel, inverse=is_sel)
+               fg=fg, bg=this%bg_color, bold=(is_sel .or. is_mod), inverse=is_sel)
          end if
       end do
 
       if (total > vis_rows) then
          do i = 1, vis_rows
             call buf%put_char(this%row + i, this%col + this%width - 2, char(int(z'2502'), ucs4), &
-               fg=COLOR_WHITE, bg=this%bg_color)
+               fg=this%fg_color, bg=this%bg_color)
          end do
          thumb_r = 1 + nint(real(this%scroll_offset) / real(total - vis_rows) * (vis_rows - 1))
          call buf%put_char(this%row + thumb_r, this%col + this%width - 2, char(int(z'2588'), ucs4), &
-            fg=COLOR_YELLOW, bg=this%bg_color, bold=.true.)
+            fg=global_theme%focus_fg, bg=this%bg_color, bold=.true.)
       end if
    end subroutine al_draw
+
+   logical function is_slot_modified(slot_idx) result(mod_flag)
+      integer, intent(in)           :: slot_idx
+      integer                       :: m
+      character(len=:), allocatable :: cur_val
+      mod_flag = .false.
+      if (slot_idx < 1 .or. slot_idx > n_form_widgets) return
+      m = visible_meta_idx(slot_idx)
+      if (meta(m)%spec_idx == 0) then
+         cur_val = trim(adjustl(scr%get_value('unnamed')))
+      else if (len_trim(meta(m)%choices) > 0) then
+         cur_val = trim(scr%get_selected_text(trim(meta(m)%arg)))
+         if (meta(m)%ftype == TYPE_STR) cur_val = quote_cli_str(cur_val)
+      else if (meta(m)%ftype == TYPE_BOOL) then
+         cur_val = merge('T', 'F', scr%get_checked(trim(meta(m)%arg)))
+      else if (meta(m)%ftype == TYPE_STR) then
+         cur_val = scr%get_value(trim(meta(m)%arg))
+         if (len_trim(cur_val) == 0) cur_val = ' '
+         cur_val = quote_cli_str(cur_val)
+      else
+         cur_val = trim(adjustl(scr%get_value(trim(meta(m)%arg))))
+         if (len(cur_val) == 0) cur_val = '0'
+      end if
+      mod_flag = (cur_val /= meta(m)%init_val)
+   end function is_slot_modified
 
    subroutine select_argument_slot(slot_idx, move_focus)
       integer, intent(in) :: slot_idx
@@ -677,16 +713,17 @@ contains
       call scr%add_widget(arg_list)
 ! 3. Top shaded command preview bar & bottom shaded description bar
       call cmd_box%init(row=1, col=1, width=80, height=1, title='', &
-         text=' $ ' // base_cmd, fg_color=COLOR_WHITE, borderless=.true., &
+         text=' $ ' // base_cmd, fg_color=global_theme%bar_fg, borderless=.true., &
          id='/cmd/')
-      cmd_box%bg_color = COLOR_BLUE
-      cmd_box%inverse_bar = .true.
+      cmd_box%bg_color = global_theme%bar_bg
+      cmd_box%inverse_bar = .false.
       call scr%add_widget(cmd_box)
+
       call desc_box%init(row=15, col=1, width=80, height=1, title='', &
-         text='', fg_color=COLOR_YELLOW, borderless=.true., &
+         text='', fg_color=global_theme%bar_fg, borderless=.true., &
          id='/desc/')
-      desc_box%bg_color = COLOR_BLUE
-      desc_box%inverse_bar = .true.
+      desc_box%bg_color = global_theme%bar_bg
+      desc_box%inverse_bar = .false.
       call scr%add_widget(desc_box)
 ! 4. Help log & 1-row pill buttons
       call hlp_log%init(row=16, col=2, width=76, height=9, &
@@ -776,14 +813,16 @@ contains
                w%row = btn_r; w%col = 66; w%visible = p_vis; w%tab_stop = p_vis
             else if (w%id == ucs4_'/btn_color/') then
                w%row = btn_r; w%col = 2; w%visible = s_vis; w%tab_stop = s_vis
-            else if (w%id == ucs4_'/btn_shell/') then
+            else if (w%id == ucs4_'/btn_theme/') then
                w%row = btn_r; w%col = 15; w%visible = s_vis; w%tab_stop = s_vis
-            else if (w%id == ucs4_'/btn_cap/') then
+            else if (w%id == ucs4_'/btn_shell/') then
                w%row = btn_r; w%col = 28; w%visible = s_vis; w%tab_stop = s_vis
+            else if (w%id == ucs4_'/btn_cap/') then
+               w%row = btn_r; w%col = 41; w%visible = s_vis; w%tab_stop = s_vis
             else if (w%id == ucs4_'/btn_style/') then
-               w%row = btn_r; w%col = 43; w%visible = s_vis; w%tab_stop = s_vis
-            else if (w%id == ucs4_'/btn_back/') then
                w%row = btn_r; w%col = 56; w%visible = s_vis; w%tab_stop = s_vis
+            else if (w%id == ucs4_'/btn_back/') then
+               w%row = btn_r; w%col = 69; w%visible = s_vis; w%tab_stop = s_vis
              else
                 f_idx = f_idx + 1
                 w%tab_stop = w%focusable
@@ -1133,19 +1172,51 @@ contains
 
 
    subroutine add_tui_buttons()
-      call add_pill_btn(2, 9, 'Run', on_run, COLOR_GREEN, '/btn_run/')
-      call add_pill_btn(12, 10, 'Stop', on_stop, COLOR_RED, '/btn_stop/')
-      call add_pill_btn(23, 10, 'Help', on_help_toggle, COLOR_CYAN, '/btn_help/')
-      call add_pill_btn(34, 10, 'Prev', on_help_prev, COLOR_CYAN, '/btn_prev/')
-      call add_pill_btn(45, 10, 'Next', on_help_next, COLOR_CYAN, '/btn_next/')
-      call add_pill_btn(56, 9, 'Pad', on_alt_input, COLOR_CYAN, '/btn_pad/')
-      call add_pill_btn(66, 10, 'More', on_more_toggle, COLOR_YELLOW, '/btn_more/')
+      call add_pill_btn(2,  9,  'Run',     on_run,          COLOR_GREEN,  '/btn_run/')
+      call add_pill_btn(12, 10, 'Stop',    on_stop,         COLOR_RED,    '/btn_stop/')
+      call add_pill_btn(23, 10, 'Help',    on_help_toggle,  COLOR_CYAN,   '/btn_help/')
+      call add_pill_btn(34, 10, 'Prev',    on_help_prev,    COLOR_CYAN,   '/btn_prev/')
+      call add_pill_btn(45, 10, 'Next',    on_help_next,    COLOR_CYAN,   '/btn_next/')
+      call add_pill_btn(56, 9,  'Pad',     on_alt_input,    COLOR_CYAN,   '/btn_pad/')
+      call add_pill_btn(66, 10, 'More',    on_more_toggle,  COLOR_YELLOW, '/btn_more/')
       call add_pill_btn(2,  12, 'Color',   on_color_toggle, COLOR_CYAN,   '/btn_color/')
-      call add_pill_btn(15, 12, 'Shell',   on_shell,        COLOR_YELLOW, '/btn_shell/')
-      call add_pill_btn(28, 14, 'Capture', on_capture,      COLOR_GREEN,  '/btn_cap/')
-      call add_pill_btn(43, 12, 'Style',   on_style_toggle, COLOR_CYAN,   '/btn_style/')
-      call add_pill_btn(56, 11, 'Back',    on_more_toggle,  COLOR_YELLOW, '/btn_back/')
+      call add_pill_btn(15, 12, 'Theme',   on_theme_cycle,  COLOR_CYAN,   '/btn_theme/')
+      call add_pill_btn(28, 12, 'Shell',   on_shell,        COLOR_YELLOW, '/btn_shell/')
+      call add_pill_btn(41, 14, 'Capture', on_capture,      COLOR_GREEN,  '/btn_cap/')
+      call add_pill_btn(56, 12, 'Style',   on_style_toggle, COLOR_CYAN,   '/btn_style/')
+      call add_pill_btn(69, 10, 'Back',    on_more_toggle,  COLOR_YELLOW, '/btn_back/')
    end subroutine add_tui_buttons
+
+   subroutine on_theme_cycle()
+      integer :: i, didx
+      select case (trim(global_theme%name))
+       case ('dark');  call set_theme('mc')
+       case ('mc');    call set_theme('light')
+       case ('light'); call set_theme('terminal')
+       case default;   call set_theme('dark')
+      end select
+      do i = 1, size(scr%widgets)
+         associate (w => scr%widgets(i)%item)
+            if (w%id == ucs4_'/cmd/' .or. w%id == ucs4_'/desc/') then
+               w%bg_color = global_theme%bar_bg
+               w%fg_color = global_theme%bar_fg
+            else
+               w%bg_color = global_theme%panel_bg
+               if (i <= n_form_widgets .or. w%id == ucs4_'/arglist/' .or. w%id == ucs4_'/help/') then
+                  w%fg_color = global_theme%text_fg
+               end if
+            end if
+         end associate
+      end do
+      if (allocated(scr%prev_buf%cells)) deallocate(scr%prev_buf%cells)
+      didx = scr%find_idx('/desc/')
+      if (didx > 0) then
+         select type (tb => scr%widgets(didx)%item)
+          type is (textbox_t)
+            call tb%set_text(' Theme: ' // trim(global_theme%name))
+         end select
+      end if
+   end subroutine on_theme_cycle
 
    subroutine on_alt_input()
       integer :: fidx

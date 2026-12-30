@@ -86,7 +86,7 @@ contains
       highlight = (this%has_focus .or. this%active_mod)
 
       call buf%put_string(this%row + 1, this%col + 1 + pad, txt, &
-         fg=merge(COLOR_YELLOW, this%fg_color, highlight), &
+         fg=merge(global_theme%focus_fg, this%fg_color, highlight), &
          bg=this%bg_color, bold=highlight, inverse=highlight)
    end subroutine keycap_draw
 
@@ -123,13 +123,12 @@ contains
       else
          hint_str = "←/→ or click text to position cursor | ENTER/DONE=Submit | ESC=Cancel"
       end if
-
       call header_lbl%init(row=1, col=2, width=78, title="", height=1, &
-         text=hint_str, fg_color=COLOR_CYAN, borderless=.true.)
+         text=hint_str, fg_color=global_theme%value_fg, borderless=.true.)
       call app%add_widget(header_lbl)
+      app%widgets(size(app%widgets))%item%bg_color = global_theme%canvas_bg
 
-      call edit_box%init(row=2, col=2, width=78, title=prompt, fg_color=COLOR_GREEN, id="display")
-      if (present(secret)) edit_box%secret = secret
+      call edit_box%init(row=2, col=2, width=78, title=prompt, fg_color=global_theme%ok_fg, id="display")
       call app%add_widget(edit_box)
 
       ! Load UCS-4 initial value directly so ↵ glyphs survive
@@ -223,7 +222,7 @@ contains
          call add_key(app, 5, col_pos, 5, r1_n(i:i), r1_s(i:i), r1_m(i:i), "k_" // r1_n(i:i))
          col_pos = col_pos + 5
       end do
-      call add_key(app, 5, col_pos, 13, "BKSP", "BKSP", "BKSP", "k_BKSP", COLOR_YELLOW)
+      call add_key(app, 5, col_pos, 13, "BKSP", "BKSP", "BKSP", "k_BKSP", global_theme%focus_fg)
 
       ! Row 2: Tab Q-P [ ] \
       call add_key(app, 8, 2, 8, "TAB", "TAB", "TAB", "k_TAB", COLOR_CYAN)
@@ -255,7 +254,7 @@ contains
 
       ! Row 5: ?123, Space, DONE, Left, Right
       call add_key(app, 17, 2,  8, "?123", "ABC",  "ABC",  "k_SYM",   COLOR_CYAN)
-      call add_key(app, 17, 10, 46,"SPACE","SPACE","SPACE","k_SPACE", COLOR_WHITE)
+      call add_key(app, 17, 10, 46,"SPACE","SPACE","SPACE","k_SPACE", global_theme%text_fg)
       call add_key(app, 17, 56, 12,"DONE", "DONE", "DONE", "k_DONE",  COLOR_GREEN)
       call add_key(app, 17, 69, 5, "←",    "←",    "←",    "k_LEFT",  COLOR_CYAN)
       call add_key(app, 17, 75, 5, "→", "→", "→", "k_RIGHT", COLOR_CYAN)
@@ -415,11 +414,11 @@ contains
          if (idx > 0) call active_app%set_focus(idx)
          call send_to_inputbox(127)
          handled = .true.
-        else if (key_code == KEY_ENTER) then
-          idx = active_app%find_idx("k_ENTER")
-          if (idx > 0) call active_app%set_focus(idx)
-          call handle_enter_action()
-          handled = .true.
+      else if (key_code == KEY_ENTER) then
+         idx = active_app%find_idx("k_ENTER")
+         if (idx > 0) call active_app%set_focus(idx)
+         call handle_enter_action()
+         handled = .true.
       else if (key_code == KEY_LEFT .or. key_code == KEY_RIGHT) then
          idx = merge(active_app%find_idx("k_LEFT"), active_app%find_idx("k_RIGHT"), key_code == KEY_LEFT)
          if (idx > 0) call active_app%set_focus(idx)
@@ -433,7 +432,7 @@ contains
                 type is (keycap_t)
                   if (len(k%id) == 3) then
                      if (k%label == ch .or. k%id(3:3) == ch .or. &
-                         k%shift_label == ch .or. k%sym_label == ch) then
+                        k%shift_label == ch .or. k%sym_label == ch) then
                         call active_app%set_focus(i)
                         exit
                      end if

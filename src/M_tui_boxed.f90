@@ -86,14 +86,14 @@ contains
       show_more_btns = .false.
       abort_program  = .false.
       !<<<<<<<<<<<<<<<<<<<<
-      ! Instead of |scr = screen_t()|, explicitly deallocate |scr%widgets| and |scr%prev_buf%cells| and reset scalar fields: 
+      ! Instead of |scr = screen_t()|, explicitly deallocate |scr%widgets| and |scr%prev_buf%cells| and reset scalar fields:
       ! to completely avoids gfortran's polymorphic allocatable array assignment causing a segfault
-      ! scr = screen_t() 
+      ! scr = screen_t()
       if (allocated(scr%widgets)) deallocate(scr%widgets)
       if (allocated(scr%prev_buf%cells)) deallocate(scr%prev_buf%cells)
       if (allocated(scr%curr_buf%cells)) deallocate(scr%curr_buf%cells)
       !>>>>>>>>>>>>>>>>>>>>
-      
+
       call get_term_size(tr, tc)
       if (tr > 0) scr%term_rows = int(tr)
       if (tc > 0) scr%term_cols = int(tc)
@@ -470,16 +470,19 @@ contains
             call scr%add_widget(inp_box)
          end if
       end do
+       call cmd_box%init(row=1, col=2, width=76, height=1, title='', &
+          text=base_cmd, fg_color=global_theme%bar_fg, borderless=.true., &
+          id='/cmd/')
+       cmd_box%bg_color = global_theme%bar_bg
+       cmd_box%inverse_bar = .false.
+       call scr%add_widget(cmd_box)
 
-      call cmd_box%init(row=1, col=2, width=76, height=1, title='', &
-         text=base_cmd, fg_color=COLOR_GREEN, borderless=.true., &
-         id='/cmd/')
-      call scr%add_widget(cmd_box)
-
-      call desc_box%init(row=11, col=2, width=76, height=1, title='', &
-         text='', fg_color=COLOR_YELLOW, borderless=.true., &
-         id='/desc/')
-      call scr%add_widget(desc_box)
+       call desc_box%init(row=11, col=2, width=76, height=1, title='', &
+          text='', fg_color=global_theme%bar_fg, borderless=.true., &
+          id='/desc/')
+       desc_box%bg_color = global_theme%bar_bg
+       desc_box%inverse_bar = .false.
+       call scr%add_widget(desc_box)
 
       call hlp_log%init(row=12, col=2, width=76, height=9, &
          title='Help (Arrows/PgUp/PgDn/Home/End, / Search)', id='/help/')
@@ -569,14 +572,16 @@ contains
                w%row = btn_r; w%col = 66; w%visible = p_vis; w%tab_stop = p_vis
             else if (w%id == ucs4_'/btn_color/') then
                w%row = btn_r; w%col = 2; w%visible = s_vis; w%tab_stop = s_vis
-            else if (w%id == ucs4_'/btn_shell/') then
+            else if (w%id == ucs4_'/btn_theme/') then
                w%row = btn_r; w%col = 15; w%visible = s_vis; w%tab_stop = s_vis
-            else if (w%id == ucs4_'/btn_cap/') then
+            else if (w%id == ucs4_'/btn_shell/') then
                w%row = btn_r; w%col = 28; w%visible = s_vis; w%tab_stop = s_vis
+            else if (w%id == ucs4_'/btn_cap/') then
+               w%row = btn_r; w%col = 41; w%visible = s_vis; w%tab_stop = s_vis
             else if (w%id == ucs4_'/btn_style/') then
-               w%row = btn_r; w%col = 43; w%visible = s_vis; w%tab_stop = s_vis
-            else if (w%id == ucs4_'/btn_back/') then
                w%row = btn_r; w%col = 56; w%visible = s_vis; w%tab_stop = s_vis
+            else if (w%id == ucs4_'/btn_back/') then
+               w%row = btn_r; w%col = 69; w%visible = s_vis; w%tab_stop = s_vis
             else
                f_idx = f_idx + 1
                w%tab_stop = .true.
@@ -939,16 +944,49 @@ contains
       ! Secondary bar (shown when [ More ] is active)
       call btn%init(row=22, col=2,  width=12, label='Color',   on_click=on_color_toggle, fg_color=COLOR_CYAN,   id='/btn_color/')
       call scr%add_widget(btn)
-      call btn%init(row=22, col=15, width=12, label='Shell',   on_click=on_shell,        fg_color=COLOR_YELLOW, id='/btn_shell/')
+      call btn%init(row=22, col=15, width=12, label='Theme',   on_click=on_theme_cycle,  fg_color=COLOR_YELLOW, id='/btn_theme/')
       call scr%add_widget(btn)
-      call btn%init(row=22, col=28, width=14, label='Capture', on_click=on_capture,      fg_color=COLOR_GREEN,  id='/btn_cap/')
+      call btn%init(row=22, col=28, width=12, label='Shell',   on_click=on_shell,        fg_color=COLOR_YELLOW, id='/btn_shell/')
       call scr%add_widget(btn)
-      call btn%init(row=22, col=43, width=12, label='Style',   on_click=on_style_toggle, fg_color=COLOR_CYAN,   id='/btn_style/')
+      call btn%init(row=22, col=43, width=14, label='Capture', on_click=on_capture,      fg_color=COLOR_GREEN,  id='/btn_cap/')
       call scr%add_widget(btn)
-      call btn%init(row=22, col=56, width=11, label='Back',    on_click=on_more_toggle,  fg_color=COLOR_YELLOW, id='/btn_back/')
+      call btn%init(row=22, col=56, width=12, label='Style',   on_click=on_style_toggle, fg_color=COLOR_CYAN,   id='/btn_style/')
+      call scr%add_widget(btn)
+      call btn%init(row=22, col=69, width=11, label='Back',    on_click=on_more_toggle,  fg_color=COLOR_YELLOW, id='/btn_back/')
       call scr%add_widget(btn)
 
    end subroutine add_tui_buttons
+
+   subroutine on_theme_cycle()
+      integer :: i, didx
+      select case (trim(global_theme%name))
+       case ('dark');  call set_theme('mc')
+       case ('mc');    call set_theme('light')
+       case ('light'); call set_theme('terminal')
+       case default;   call set_theme('dark')
+      end select
+      do i = 1, size(scr%widgets)
+         associate (w => scr%widgets(i)%item)
+            if (w%id == ucs4_'/cmd/' .or. w%id == ucs4_'/desc/') then
+               w%bg_color = global_theme%bar_bg
+               w%fg_color = global_theme%bar_fg
+            else
+               w%bg_color = global_theme%panel_bg
+               if (i <= n_form_widgets .or. w%id == ucs4_'/arglist/' .or. w%id == ucs4_'/help/') then
+                  w%fg_color = global_theme%text_fg
+               end if
+            end if
+         end associate
+      end do
+      if (allocated(scr%prev_buf%cells)) deallocate(scr%prev_buf%cells)
+      didx = scr%find_idx('/desc/')
+      if (didx > 0) then
+         select type (tb => scr%widgets(didx)%item)
+          type is (textbox_t)
+            call tb%set_text(' Theme: ' // trim(global_theme%name))
+         end select
+      end if
+   end subroutine on_theme_cycle
 
    subroutine on_alt_input()
       integer :: fidx

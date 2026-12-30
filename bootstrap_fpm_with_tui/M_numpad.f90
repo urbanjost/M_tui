@@ -80,9 +80,9 @@ contains
       if (len(txt) > inner_w) txt = txt(1:inner_w)
       pad = max(0, (inner_w - len(txt)) / 2)
 
-      call buf%put_string(this%row + 1, this%col + 1 + pad, txt, &
-         fg=merge(COLOR_YELLOW, this%fg_color, this%has_focus), &
-         bg=this%bg_color, bold=.true., inverse=this%has_focus)
+       call buf%put_string(this%row + 1, this%col + 1 + pad, txt, &
+          fg=merge(global_theme%focus_fg, this%fg_color, this%has_focus), &
+          bg=this%bg_color, bold=.true., inverse=this%has_focus)
    end subroutine numkey_draw
 
    !> Launches an interactive scientific calculator / numeric pad and returns real64.
@@ -115,15 +115,14 @@ contains
 
       p_str = "Numeric Input (SPACE/DONE=Accept, ESC=Cancel)"
       if (present(prompt)) p_str = prompt
+       call title_lbl%init(row=1, col=2, width=54, title="", height=1, &
+          text=p_str, fg_color=global_theme%value_fg, borderless=.true.)
+       call np_app%add_widget(title_lbl)
+       np_app%widgets(size(np_app%widgets))%item%bg_color = global_theme%canvas_bg
 
-      call title_lbl%init(row=1, col=2, width=54, title="", height=1, &
-         text=p_str, fg_color=COLOR_CYAN, borderless=.true.)
-      call np_app%add_widget(title_lbl)
-
-      call readout%init(row=2, col=2, width=54, title="Value [RAD]", height=3, &
-         text=trim(expr_buf), fg_color=COLOR_GREEN, id="readout")
-      call np_app%add_widget(readout)
-
+       call readout%init(row=2, col=2, width=54, title="Value [RAD]", height=3, &
+          text=trim(expr_buf), fg_color=global_theme%ok_fg, id="readout")
+       call np_app%add_widget(readout)
       call build_numpad_grid()
       np_app%on_key => handle_numpad_key
       call np_app%run_loop()
@@ -153,42 +152,42 @@ contains
 
    subroutine build_numpad_grid()
       ! Row 5: INV, RAD/DEG, C, BKSP, +/-, /
-      call add_nkey(5,  2, 8, "INV",  COLOR_YELLOW, "n_INV")
-      call add_nkey(5, 11, 8, "RAD",  COLOR_YELLOW, "n_DEG")
+      call add_nkey(5,  2, 8, "INV",  global_theme%focus_fg, "n_INV")
+      call add_nkey(5, 11, 8, "RAD",  global_theme%focus_fg, "n_DEG")
       call add_nkey(5, 20, 8, "CLR",  COLOR_RED,    "n_C")
-      call add_nkey(5, 29, 8, "BKSP", COLOR_YELLOW, "n_BKSP")
+      call add_nkey(5, 29, 8, "BKSP", global_theme%focus_fg, "n_BKSP")
       call add_nkey(5, 38, 8, "+/-",  COLOR_CYAN,   "n_SIGN")
       call add_nkey(5, 47, 9, "/",    COLOR_CYAN,   "n_DIV")
 
       ! Row 8: sin, ln, 7, 8, 9, *
       call add_nkey(8,  2, 8, "sin",  COLOR_CYAN,   "n_SIN")
       call add_nkey(8, 11, 8, "ln",   COLOR_CYAN,   "n_LOG")
-      call add_nkey(8, 20, 8, "7",    COLOR_WHITE,  "n_7")
-      call add_nkey(8, 29, 8, "8",    COLOR_WHITE,  "n_8")
-      call add_nkey(8, 38, 8, "9",    COLOR_WHITE,  "n_9")
+      call add_nkey(8, 20, 8, "7",    global_theme%text_fg,  "n_7")
+      call add_nkey(8, 29, 8, "8",    global_theme%text_fg,  "n_8")
+      call add_nkey(8, 38, 8, "9",    global_theme%text_fg,  "n_9")
       call add_nkey(8, 47, 9, "*",    COLOR_CYAN,   "n_MUL")
 
       ! Row 11: cos, log10, 4, 5, 6, -
       call add_nkey(11,  2, 8, "cos",   COLOR_CYAN,  "n_COS")
       call add_nkey(11, 11, 8, "log10", COLOR_CYAN,  "n_LOG10")
-      call add_nkey(11, 20, 8, "4",     COLOR_WHITE, "n_4")
-      call add_nkey(11, 29, 8, "5",     COLOR_WHITE, "n_5")
-      call add_nkey(11, 38, 8, "6",     COLOR_WHITE, "n_6")
+      call add_nkey(11, 20, 8, "4",     global_theme%text_fg, "n_4")
+      call add_nkey(11, 29, 8, "5",     global_theme%text_fg, "n_5")
+      call add_nkey(11, 38, 8, "6",     global_theme%text_fg, "n_6")
       call add_nkey(11, 47, 9, "-",     COLOR_CYAN,  "n_SUB")
 
       ! Row 14: tan, sqrt, 1, 2, 3, +
       call add_nkey(14,  2, 8, "tan",   COLOR_CYAN,   "n_TAN")
       call add_nkey(14, 11, 8, "sqrt",  COLOR_CYAN,   "n_SQRT")
-      call add_nkey(14, 20, 8, "1",     COLOR_WHITE,  "n_1")
-      call add_nkey(14, 29, 8, "2",     COLOR_WHITE,  "n_2")
-      call add_nkey(14, 38, 8, "3",     COLOR_WHITE,  "n_3")
+      call add_nkey(14, 20, 8, "1",     global_theme%text_fg,  "n_1")
+      call add_nkey(14, 29, 8, "2",     global_theme%text_fg,  "n_2")
+      call add_nkey(14, 38, 8, "3",     global_theme%text_fg,  "n_3")
       call add_nkey(14, 47, 9, "+",     COLOR_CYAN,   "n_ADD")
 
       ! Row 17: abs/nint, 1/x, 0, ., =, DONE
       call add_nkey(17,  2, 8, "abs",   COLOR_CYAN,   "n_ABS")
       call add_nkey(17, 11, 8, "1/x",   COLOR_CYAN,   "n_INVX")
-      call add_nkey(17, 20, 8, "0",     COLOR_WHITE,  "n_0")
-      call add_nkey(17, 29, 8, ".",     COLOR_WHITE,  "n_DOT")
+      call add_nkey(17, 20, 8, "0",     global_theme%text_fg,  "n_0")
+      call add_nkey(17, 29, 8, ".",     global_theme%text_fg,  "n_DOT")
       call add_nkey(17, 38, 8, "gamma", COLOR_CYAN,   "n_GAMMA")
       call add_nkey(17, 47, 9, "DONE",  COLOR_GREEN,  "n_DONE")
 

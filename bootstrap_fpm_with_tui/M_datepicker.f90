@@ -68,13 +68,14 @@ contains
             sel_hour, sel_min, sel_sec, include_time)
       end if
 
-      call title_lbl%init(row=1, col=2, width=56, title="", height=1, &
-         text=prompt, fg_color=COLOR_CYAN, borderless=.true.)
-      call dp_app%add_widget(title_lbl)
+       call title_lbl%init(row=1, col=2, width=56, title="", height=1, &
+          text=prompt, fg_color=global_theme%value_fg, borderless=.true.)
+       call dp_app%add_widget(title_lbl)
+       dp_app%widgets(size(dp_app%widgets))%item%bg_color = global_theme%canvas_bg
 
-      call preview_lbl%init(row=2, col=2, width=56, title="Selected", height=3, &
-         text=format_selected(), fg_color=COLOR_GREEN, id="dp_preview")
-      call dp_app%add_widget(preview_lbl)
+       call preview_lbl%init(row=2, col=2, width=56, title="Selected", height=3, &
+          text=format_selected(), fg_color=global_theme%ok_fg, id="dp_preview")
+       call dp_app%add_widget(preview_lbl)
 
       ! Month / Year navigation bar
       call b_py%init(row=5, col=2,  width=9,  label="<<Yr",  on_click=on_prev_year,  fg_color=COLOR_CYAN,   id="dp_py")
@@ -396,25 +397,25 @@ subroutine cg_draw(this, buf)
    logical                           :: is_sel
    call this%draw_border(buf)
 
-   call buf%put_string(this%row + 1, this%col + 4, &
-      utf8_to_ucs4("  Su     Mo     Tu     We     Th     Fr     Sa  "), &
-      fg=COLOR_YELLOW, bg=this%bg_color, bold=.true.)
+    call buf%put_string(this%row + 1, this%col + 4, &
+       utf8_to_ucs4("  Su     Mo     Tu     We     Th     Fr     Sa  "), &
+       fg=global_theme%focus_fg, bg=this%bg_color, bold=.true.)
 
-   first_dow = day_of_week(this%year, this%month, 1)
-   dim = days_in_month(this%year, this%month)
+    first_dow = day_of_week(this%year, this%month, 1)
+    dim = days_in_month(this%year, this%month)
 
-   do d = 1, dim
-      cell_idx = first_dow + d - 1
-      wk = cell_idx / 7
-      dow = mod(cell_idx, 7)
-      r_pos = this%row + 2 + wk
-      c_pos = this%col + 5 + dow * 7
-      is_sel = (d == this%day)
-      write(d_str, '(" ", I2, " ")') d
-      call buf%put_string(r_pos, c_pos, utf8_to_ucs4(d_str), &
-         fg=merge(COLOR_YELLOW, COLOR_WHITE, is_sel), &
-         bg=this%bg_color, bold=is_sel, inverse=is_sel)
-   end do
+    do d = 1, dim
+       cell_idx = first_dow + d - 1
+       wk = cell_idx / 7
+       dow = mod(cell_idx, 7)
+       r_pos = this%row + 2 + wk
+       c_pos = this%col + 5 + dow * 7
+       is_sel = (d == this%day)
+       write(d_str, '(" ", I2, " ")') d
+       call buf%put_string(r_pos, c_pos, utf8_to_ucs4(d_str), &
+          fg=merge(global_theme%focus_fg, this%fg_color, is_sel), &
+          bg=this%bg_color, bold=is_sel, inverse=is_sel)
+    end do
 
 end subroutine cg_draw
 

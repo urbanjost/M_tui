@@ -1,5 +1,4 @@
 #!/bin/bash
-#TEMP=$(fpm run getargs --profile debug --flag='-g -fbacktrace -frecursive -fcheck=all -ffpe-trap=invalid,zero,overflow' -- "$@" <<'EOF'
 ################################################################################
 TEMP=$(getargs "$@" <<'EOF'
 -l F --string:s "this is my answer" -p 10,20,30
