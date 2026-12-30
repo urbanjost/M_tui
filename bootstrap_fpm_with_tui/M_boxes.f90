@@ -836,12 +836,19 @@ contains
             total_len = len(this%content)
             scr = max(0, min(max(0, total_len - max_c), this%scroll_offset))
             end_idx = min(total_len, scr + max_c)
+
             if (end_idx >= scr + 1) then
                call buf%put_string(this%row + r_off, this%col + c_off, &
-                  this%content(scr + 1:end_idx), &
+                  this%content(scr + 1:end_idx) // repeat(ucs4_" ", max(0, max_c - (end_idx - scr))), &
+                  fg=this%fg_color, bg=this%bg_color, &
+                  bold=this%borderless, inverse=this%inverse_bar)
+            else
+               call buf%put_string(this%row + r_off, this%col + c_off, &
+                  repeat(ucs4_" ", max_c), &
                   fg=this%fg_color, bg=this%bg_color, &
                   bold=this%borderless, inverse=this%inverse_bar)
             end if
+
             if (scr > 0) then
                call buf%put_char(this%row + r_off, this%col + c_off, SCROLL_L, &
                   fg=global_theme%focus_fg, bg=this%bg_color, bold=.true., inverse=this%inverse_bar)
@@ -1589,9 +1596,9 @@ contains
       bar_width = this%width - 4
       if (bar_width <= 0) return
       filled = nint(this%progress * bar_width)
-       call buf%put_string(this%row + 1, this%col + 2, &
-          repeat(BAR_FULL, filled) // repeat(BAR_EMPTY, bar_width - filled), &
-          fg=global_theme%ok_fg, bg=this%bg_color, bold=.true.)
+      call buf%put_string(this%row + 1, this%col + 2, &
+         repeat(BAR_FULL, filled) // repeat(BAR_EMPTY, bar_width - filled), &
+         fg=global_theme%ok_fg, bg=this%bg_color, bold=.true.)
    end subroutine pb_draw
 
 ! --- RadioGroup ---
@@ -2047,24 +2054,24 @@ contains
             else
                cell = cell_t()
             end if
-             if (.not. full_redraw .and. c == out_cols .and. this%curr_buf%rows > out_rows) then
-                max_vr = this%curr_buf%rows - out_rows
-                thumb_pos = 1 + nint(real(this%view_row) / real(max_vr) * (out_rows - 1))
-                if (r == thumb_pos) then
-                   cell%ch = BAR_FULL; cell%fg = global_theme%focus_fg; cell%bold = .true.
-                else
-                   cell%ch = BOX_V; cell%fg = global_theme%text_fg; cell%bold = .false.
-                end if
-             end if
-             if (.not. full_redraw .and. r == out_rows .and. this%curr_buf%cols > out_cols) then
-                max_vc = this%curr_buf%cols - out_cols
-                thumb_pos = 1 + nint(real(this%view_col) / real(max_vc) * (out_cols - 1))
-                if (c == thumb_pos) then
-                   cell%ch = SCR_HTHUMB; cell%fg = global_theme%focus_fg; cell%bold = .true.
-                else
-                   cell%ch = BOX_H; cell%fg = global_theme%text_fg; cell%bold = .false.
-                end if
-             end if
+            if (.not. full_redraw .and. c == out_cols .and. this%curr_buf%rows > out_rows) then
+               max_vr = this%curr_buf%rows - out_rows
+               thumb_pos = 1 + nint(real(this%view_row) / real(max_vr) * (out_rows - 1))
+               if (r == thumb_pos) then
+                  cell%ch = BAR_FULL; cell%fg = global_theme%focus_fg; cell%bold = .true.
+               else
+                  cell%ch = BOX_V; cell%fg = global_theme%text_fg; cell%bold = .false.
+               end if
+            end if
+            if (.not. full_redraw .and. r == out_rows .and. this%curr_buf%cols > out_cols) then
+               max_vc = this%curr_buf%cols - out_cols
+               thumb_pos = 1 + nint(real(this%view_col) / real(max_vc) * (out_cols - 1))
+               if (c == thumb_pos) then
+                  cell%ch = SCR_HTHUMB; cell%fg = global_theme%focus_fg; cell%bold = .true.
+               else
+                  cell%ch = BOX_H; cell%fg = global_theme%text_fg; cell%bold = .false.
+               end if
+            end if
             if (need_diff) then
                prev_cell = this%prev_buf%cells(r, c)
                changed = (cell%ch /= prev_cell%ch) .or. (cell%fg /= prev_cell%fg) .or. &

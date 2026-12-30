@@ -364,8 +364,18 @@ int list_dir_entries(const char *path, char *buf, int buf_size) {
            (ent->d_name[1] == '\0' || (ent->d_name[1] == '.' && ent->d_name[2] == '\0'))) {
             continue;
         }
-        snprintf(full, sizeof(full), "%s/%s", path, ent->d_name);
-        int is_dir = (stat(full, &st) == 0 && S_ISDIR(st.st_mode)) ? 1 : 0;
+        int is_dir = 0;
+#ifdef DT_DIR
+        if (ent->d_type == DT_DIR) {
+            is_dir = 1;
+        } else if (ent->d_type == DT_REG) {
+            is_dir = 0;
+        } else
+#endif
+        {
+            snprintf(full, sizeof(full), "%s/%s", path, ent->d_name);
+            is_dir = (stat(full, &st) == 0 && S_ISDIR(st.st_mode)) ? 1 : 0;
+        }
         int n = snprintf(buf + pos, (size_t)(buf_size - pos), "%s%s\n",
                          ent->d_name, is_dir ? "/" : "");
         if (n < 0 || pos + n >= buf_size) break;

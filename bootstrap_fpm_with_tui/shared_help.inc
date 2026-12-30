@@ -18,10 +18,10 @@ character(len=80), parameter :: help_text_build_common(*) = [character(len=80) :
     ]
 !   '12345678901234567890123456789012345678901234567890123456789012345678901234567890',&
 character(len=80), parameter :: help_text_compiler(*) = [character(len=80) :: &
-    '.help arg="no-prune"                                                            ',&
+    '.help arg="compiler"                                                            ',&
     ' --compiler NAME    Specify a compiler name. The default is "gfortran"          ',&
     '                    unless set by the environment variable FPM_FC.              ',&
-    '.help arg="compiler"                                                            ',&
+    '.help arg="c-compiler"                                                            ',&
     ' --c-compiler NAME  Specify the C compiler name. Automatically determined by    ',&
     '                    default unless set by the environment variable FPM_CC.      ',&
     '.help arg="cxx-compiler"                                                            ',&
