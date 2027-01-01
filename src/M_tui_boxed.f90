@@ -470,19 +470,19 @@ contains
             call scr%add_widget(inp_box)
          end if
       end do
-       call cmd_box%init(row=1, col=2, width=76, height=1, title='', &
-          text=base_cmd, fg_color=global_theme%bar_fg, borderless=.true., &
-          id='/cmd/')
-       cmd_box%bg_color = global_theme%bar_bg
-       cmd_box%inverse_bar = .false.
-       call scr%add_widget(cmd_box)
+      call cmd_box%init(row=1, col=2, width=76, height=1, title='', &
+         text=base_cmd, fg_color=global_theme%bar_fg, borderless=.true., &
+         id='/cmd/')
+      cmd_box%bg_color = global_theme%bar_bg
+      cmd_box%inverse_bar = .false.
+      call scr%add_widget(cmd_box)
 
-       call desc_box%init(row=11, col=2, width=76, height=1, title='', &
-          text='', fg_color=global_theme%bar_fg, borderless=.true., &
-          id='/desc/')
-       desc_box%bg_color = global_theme%bar_bg
-       desc_box%inverse_bar = .false.
-       call scr%add_widget(desc_box)
+      call desc_box%init(row=11, col=2, width=76, height=1, title='', &
+         text='', fg_color=global_theme%bar_fg, borderless=.true., &
+         id='/desc/')
+      desc_box%bg_color = global_theme%bar_bg
+      desc_box%inverse_bar = .false.
+      call scr%add_widget(desc_box)
 
       call hlp_log%init(row=12, col=2, width=76, height=9, &
          title='Help (Arrows/PgUp/PgDn/Home/End, / Search)', id='/help/')
@@ -1320,7 +1320,8 @@ contains
       allocate(tmp(n))
       cnt = 0; i = 1; max_w = 1
       do while (i <= n)
-         do while (i <= n .and. (line(i:i) == ' ' .or. line(i:i) == '='))
+         do while (i <= n)
+            if (line(i:i) /= ' ' .and. line(i:i) /= '=') exit
             i = i + 1
          end do
          if (i > n) exit
