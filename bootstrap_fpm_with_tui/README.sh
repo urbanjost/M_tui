@@ -5,7 +5,7 @@
 ################################################################################
 (
 exec 2>&1
-gfortran -g -fbacktrace -frecursive -fcheck=all -ffpe-trap=invalid,zero,overflow term_raw.c fpm_tui.F90 -o fpm
+gfortran -g -fbacktrace -frecursive -fcheck=all -ffpe-trap=invalid,zero,overflow screen.c fpm_tui.F90 -o fpm
 )|tee $0.log
 ################################################################################
 echo "That's all, Folks!"
