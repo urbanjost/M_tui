@@ -98,167 +98,175 @@ contains
          ' --internal 0'
 
       htxt = [character(len=96) :: &
-         'NAME                                                                               ', &
-         '   getargs --demo - Interactive widget showcase for every supported type           ', &
-         '                                                                                   ', &
-         'DESCRIPTION                                                                        ', &
-         '   Select any field and click [ Pad ] (or press Ctrl+K) to launch its              ', &
-         '   specialized modal picker (Calculator, File/Dir Browser, Calendar, or Keyboard). ', &
-         '                                                                                   ', &
-         '.help arg="verbose"   label="Verbose Logging (Boolean)" order=10 &                 ', &
-         '  description="Toggle T/F with Space, Enter, or mouse click"                       ', &
-         '   -v, --verbose       Enable verbose diagnostic output.                           ', &
-         '                                                                                   ', &
-         '.help arg="count"     label="Sample Count (Scalar Number)" order=20 &              ', &
-         '  description="Press [ Pad ] to open the scientific calculator"                    ', &
-         '   -n, --count N       Number of samples to process (default: 10).                 ', &
-         '                                                                                   ', &
-         '.help arg="coords"    label="3D Coordinates (Numeric Array)" order=30 &            ', &
-         '  description="Comma-separated numbers; [ Pad ] opens keyboard editor"             ', &
-         '   -p, --coords X,Y,Z  Spatial coordinates (default: 1.5,2.5,3.5).                 ', &
-         '                                                                                   ', &
-         '.help arg="mode"      label="Solver Mode (Dropdown Choices)" order=40 &            ', &
-         '  choices="fast,balanced,accurate" &                                               ', &
-         '  description="Press Enter/Space or click to open dropdown list"                   ', &
-         '   -m, --mode MODE     Selects fast, balanced, or accurate.                        ', &
-         '                                                                                   ', &
-         '.help arg="title"     label="Report Title (String)" order=50 &                     ', &
-         '  description="Double-quoted string; [ Pad ] opens full virtual keyboard"          ', &
-         '   -t, --title STR     Banner title for the output report.                         ', &
-         '                                                                                   ', &
-         '.help arg="infile"    label="Input File (type=file)" type="file" order=60 &        ', &
-         '  description="Press [ Pad ] to launch interactive file browser"                   ', &
-         '   -i, --infile FILE   Input source file path.                                     ', &
-         '                                                                                   ', &
-         '.help arg="outdir"    label="Output Directory (type=dir)" type="dir" order=70 &    ', &
-         '  description="Press [ Pad ] to launch directory-only browser"                     ', &
-         '   -o, --outdir DIR    Destination output directory.                               ', &
-         '                                                                                   ', &
-         '.help arg="start_date" label="Start Date (type=date)" type="date" order=80 &       ', &
-         '  description="Press [ Pad ] to open YYYY-MM-DD calendar picker"                   ', &
-         '   --start_date DATE   Start date in ISO YYYY-MM-DD format.                        ', &
-         '                                                                                   ', &
-         '.help arg="timestamp" label="Timestamp (type=datetime)" type="datetime" order=90 & ', &
-         '  description="Press [ Pad ] to open YYYY-MM-DDTHH:MM:SS date-time picker"         ', &
-         '   --timestamp TS      Timestamp in ISO YYYY-MM-DDTHH:MM:SS format.                ', &
-         '                                                                                   ', &
-         '.help arg="token"     label="API Secret (secret=T)" secret=T order=100 &           ', &
-         '  description="Masked input field; excluded from top command preview"              ', &
-         '   --token SECRET      Optional authentication token.                              ', &
-         '                                                                                   ', &
-         '.help arg="build_tag" label="Build Tag (readonly=T)" readonly=T order=110 &        ', &
-         '  description="Locked informational field (cannot be edited)"                      ', &
-         '   --build_tag TAG     Read-only build identifier.                                 ', &
-         '                                                                                   ', &
-         '.help arg="internal"  hide=T                                                       ', &
-         '                                                                                   ', &
-         '.help arg="unnamed"   label="Extra Files (unnamed)" type="file" order=120 &        ', &
-         '  description="Positional arguments collected into bash unnamed=(...) array"       ', &
-         '   FILES...            Optional positional file arguments.                         ', &
-         '                                                                                   ', &
+         !12345678901234567890123456789012345678901234567890123456789012345678901234567890
+         'NAME                                                                            ', &
+         '   getargs --demo - Interactive widget showcase for every supported type        ', &
+         '                                                                                ', &
+         'DESCRIPTION                                                                     ', &
+         '   Select any field and click [ Pad ] (or press Ctrl+K) to launch its           ', &
+         '   specialized modal picker (Calculator, File/Dir Browser, Calendar,            ', &
+         '   or Keyboard).                                                                ', &
+         '                                                                                ', &
+         '.help arg="verbose"   label="Verbose Logging (Boolean)" order=10 &              ', &
+         '  description="Toggle T/F with Space, Enter, or mouse click"                    ', &
+         '   -v, --verbose       Enable verbose diagnostic output.                        ', &
+         '                                                                                ', &
+         '.help arg="count"     label="Sample Count (Scalar Number)" order=20 &           ', &
+         '  description="Press [ Pad ] to open the scientific calculator"                 ', &
+         '   -n, --count N       Number of samples to process (default: 10).              ', &
+         '                                                                                ', &
+         '.help arg="coords"    label="3D Coordinates (Numeric Array)" order=30 &         ', &
+         '  description="Comma-separated numbers; [ Pad ] opens keyboard editor"          ', &
+         '   -p, --coords X,Y,Z  Spatial coordinates (default: 1.5,2.5,3.5).              ', &
+         '                                                                                ', &
+         '.help arg="mode"      label="Solver Mode (Dropdown Choices)" order=40 &         ', &
+         '  choices="fast,balanced,accurate" &                                            ', &
+         '  description="Press Enter/Space or click to open dropdown list"                ', &
+         '   -m, --mode MODE     Selects fast, balanced, or accurate.                     ', &
+         '                                                                                ', &
+         '.help arg="title"     label="Report Title (String)" order=50 &                  ', &
+         '  description="Double-quoted string; [ Pad ] opens full virtual keyboard"       ', &
+         '   -t, --title STR     Banner title for the output report.                      ', &
+         '                                                                                ', &
+         '.help arg="infile"    label="Input File (type=file)" type="file" order=60 &     ', &
+         '  description="Press [ Pad ] to launch interactive file browser"                ', &
+         '   -i, --infile FILE   Input source file path.                                  ', &
+         '                                                                                ', &
+         '.help arg="outdir"    label="Output Directory (type=dir)" type="dir" order=70 & ', &
+         '  description="Press [ Pad ] to launch directory-only browser"                  ', &
+         '   -o, --outdir DIR    Destination output directory.                            ', &
+         '                                                                                ', &
+         '.help arg="start_date" label="Start Date (type=date)" type="date" order=80 &    ', &
+         '  description="Press [ Pad ] to open YYYY-MM-DD calendar picker"                ', &
+         '   --start_date DATE   Start date in ISO YYYY-MM-DD format.                     ', &
+         '                                                                                ', &
+         '.help arg="timestamp" label="Timestamp (type=datetime)" type="datetime" &       ', &
+         '  order=90 &                                                                    ', &
+         '  description="Press [ Pad ] to open YYYY-MM-DDTHH:MM:SS date-time picker"      ', &
+         '   --timestamp TS      Timestamp in ISO YYYY-MM-DDTHH:MM:SS format.             ', &
+         '                                                                                ', &
+         '.help arg="token"     label="API Secret (secret=T)" secret=T order=100 &        ', &
+         '  description="Masked input field; excluded from top command preview"           ', &
+         '   --token SECRET      Optional authentication token.                           ', &
+         '                                                                                ', &
+         '.help arg="build_tag" label="Build Tag (readonly=T)" readonly=T order=110 &     ', &
+         '  description="Locked informational field (cannot be edited)"                   ', &
+         '   --build_tag TAG     Read-only build identifier.                              ', &
+         '                                                                                ', &
+         '.help arg="internal"  hide=T                                                    ', &
+         '                                                                                ', &
+         '.help arg="unnamed"   label="Extra Files (unnamed)" type="file" order=120 &     ', &
+         '  description="Positional arguments collected into bash unnamed=(...) array"    ', &
+         '   FILES...            Optional positional file arguments.                      ', &
+         '                                                                                ', &
          '']
    end subroutine load_demo_spec
 
    subroutine set_getargs_own_help(help_text)
       character(len=:),intent(out),allocatable :: help_text(:)
       character(len=80), parameter             :: doc(*) = [character(len=80) :: &
-         'NAME                                                                             ', &
-         '   getargs(1) - [M_tui]Command-line parser and interactive TUI for shell scripts ', &
-         '                                                                                 ', &
-         'SYNOPSIS                                                                         ', &
-         '   _opts=$(getargs "$@" <<\EOF                                                   ', &
-         '   PROTOTYPE_LINE                                                                ', &
-         '   [.help DIRECTIVES AND HELP TEXT...]                                           ', &
-         '   EOF                                                                           ', &
-         '   )                                                                             ', &
-         '   getargs [--demo[--raw] --format FORMAT] # Interactive demo of all widget types', &
-         '                                                                                 ', &
-         'DESCRIPTION                                                                      ', &
-         '   getargs(1) reads a command prototype on line 1 of stdin and optional          ', &
-         '   help text / .help metadata directives on subsequent lines, parses "$@",       ', &
-         '   opens a terminal UI on /dev/tty if -? or --post is passed, and emits          ', &
-         '   injection-safe bash "declare" statements to stdout.                           ', &
-         '                                                                                 ', &
-         'PROTOTYPE LINE RULES (LINE 1 OF STDIN)                                           ', &
-         '   Every option must have a default value defining its type:                     ', &
-         '   * Boolean:   -l F   or  --verbose:v F        (unquoted T or F)                ', &
-         '   * Numeric:   -n 10  or  --tol:t 1.0e-6       (integer or real)                ', &
-         '   * Array:     -p 10,20,30  or  --ids []       (comma-separated or [])          ', &
-         '   * String:    --title:t "default"  or  -s " " (double-quoted; min 1 char)      ', &
-         '                                                                                 ', &
-         'DOT-HELP (.help) NAMELIST ATTRIBUTES                                             ', &
-         '   Lines starting with ".help" configure TUI widgets and are stripped from       ', &
-         '   --help output unless accompanied by --verbose. Syntax:                        ', &
-         '                                                                                 ', &
-         '        ․help [arg=]"NAME" key=val ...                                           ', &
-         '                                                                                 ', &
-         '   * label="Text"        Box title shown in the TUI                              ', &
-         '   * description="Text"  Status-bar hint shown when field is focused             ', &
-         '   * choices="a,b,c"     Renders a dropdown selector instead of text box         ', &
-         '   * type="KIND"         Configures [ Pad ] (Ctrl+K) modal picker:               ', &
-         '                           "file"     -> File browser with glob filter           ', &
-         '                           "dir"      -> Directory browser                       ', &
-         '                           "date"     -> Calendar picker (YYYY-MM-DD)            ', &
-         '                           "datetime" -> Calendar + clock picker                 ', &
-         '   * order=N             Display sort order (default: prototype order)           ', &
-         '   * secret=T            Masks input with "*" and hides from command bar         ', &
-         '   * readonly=T          Displays locked field (non-editable)                    ', &
-         '   * hide=T              Omits internal option from TUI and shell export         ', &
-         '   * arg="unnamed"       Customizes positional arguments (unnamed array)         ', &
-         '                                                                                 ', &
-         '   If type="file"|"dir" any non-blank initial value in the prototype will be     ', &
-         '   treated as a prefix or a simple globbing pattern (using "*" to represent any  ', &
-         '   string and "?" to represent any character). So "*.?90" would mean any file    ', &
-         '   having a three-character suffix ending in "90", for example.                  ', &
-         '                                                                                 ', &
-         'BUILTIN OPTIONS (AUTOMATICALLY AVAILABLE TO CALLERS)                             ', &
-         '   -?, --post      Open interactive TUI form on /dev/tty                         ', &
-         '   -h, --help      Display help text (exit status 2)                             ', &
-         '   -v, --version   Display version info (exit status 2)                          ', &
-         '   -u, --usage     Display parsed option table (exit status 2)                   ', &
-         '                                                                                 ', &
-         'BASH USAGE TEMPLATE                                                              ', &
-         '   #!/bin/bash                                                                   ', &
-         '   _opts=$(getargs "$@" <<\EOF                                                   ', &
-         '   -l F --title:t "My Report" -p 10,20,30 --infile:i "*.txt" --date "2026-12-16" ', &
-         '   ․help                                                                         ', &
-         '   NAME                                                                          ', &
-         '      myscript - Example script using getargs                                    ', &
-         '   ․help arg="l"      label="Enable Feature" description="Toggle feature on/off" ', &
-         '   ․help arg="title"  label="Report Title"   description="Header text"           ', &
-         '   ․help arg="p"      label="Coordinates"    description="X,Y,Z point"           ', &
-         '   ․help arg="infile" label="Input File" type="file"                             ', &
-         '   ․help arg="date" label="Run Date" type="date"                                 ', &
-         ' EOF                                                                             ', &
-         ' )                                                                               ', &
-         ' _rc=$?                                                                          ', &
-         ' if (( _rc != 0 )); then                                                         ', &
-         ' [[ -n "$_opts" ]] && printf ''%s\n'' "$_opts"                                   ', &
-         ' exit $(( _rc == 2 ? 0 : _rc ))                                                  ', &
-         ' fi                                                                              ', &
-         ' eval "$_opts"                                                                   ', &
-         ' unset _opts _rc                                                                 ', &
-         '                                                                                 ', &
-         ' echo "l=$l title=$title p=(${p[*]}) infile=$infile date=$date"                  ', &
-         ' echo "positional=(${unnamed[*]})"                                               ', &
-         'PYTHON USAGE TEMPLATE                                                            ', &
-         '                                                                                 ', &
-         'ENVIRONMENT VARIABLES                                                            ', &
-         '                                                                                 ', &
-         '                                                                                 ', &
-         '                                                                                 ', &
-         'ADDITIONAL INFORMATION                                                           ', &
-         '                                                                                 ', &
-         ' getargs(1) is normally run without options reading from a "here" document.      ', &
-         ' These following special options provide usage information and an extensive      ', &
-         ' input file sample that demonstrates nearly all getargs(1) features:             ', &
-         '                                                                                 ', &
-         '     getargs --help  # displays usage information for the getargs(1) command     ', &
-         '     getargs --demo  # runs a demonstration input file                           ', &
-         '     getargs --demo --raw  # shows you the input used by --demo                  ', &
-         '     getargs --demo --format json # runs a demonstration outputting JSON         ', &
-         '                                                                                 ', &
-         '                                                                                 ', &
+         !12345678901234567890123456789012345678901234567890123456789012345678901234567890
+         'NAME                                                                            ', &
+         '   getargs(1) - [M_tui]Command-line parser and interactive TUI for shell scripts', &
+         '                                                                                ', &
+         'SYNOPSIS                                                                        ', &
+         '   _opts=$(getargs "$@" <<\EOF                                                  ', &
+         '   PROTOTYPE_LINE                                                               ', &
+         '   [.help DIRECTIVES AND HELP TEXT...]                                          ', &
+         '   EOF                                                                          ', &
+         '   )                                                                            ', &
+         '                                                                                ', &
+         '  or                                                                            ', &
+         '                                                                                ', &
+         '   # Interactive demo of all widget types                                       ', &
+         '   getargs [--demo[--raw] --format FORMAT]                                      ', &
+         '                                                                                ', &
+         'DESCRIPTION                                                                     ', &
+         '   getargs(1) reads a command prototype on line 1 of stdin and optional         ', &
+         '   help text / .help metadata directives on subsequent lines, parses "$@",      ', &
+         '   opens a terminal UI on /dev/tty if -? or --post is passed, and emits         ', &
+         '   injection-safe bash "declare" statements to stdout.                          ', &
+         '                                                                                ', &
+         'PROTOTYPE LINE RULES (LINE 1 OF STDIN)                                          ', &
+         '   Every option must have a default value defining its type:                    ', &
+         '   * Boolean:   -l F   or  --verbose:v F        (unquoted T or F)               ', &
+         '   * Numeric:   -n 10  or  --tol:t 1.0e-6       (integer or real)               ', &
+         '   * Array:     -p 10,20,30  or  --ids []       (comma-separated or [])         ', &
+         '   * String:    --title:t "default"  or  -s " " (double-quoted; min 1 char)     ', &
+         '                                                                                ', &
+         'DOT-HELP (.help) NAMELIST ATTRIBUTES                                            ', &
+         '   Lines starting with ".help" configure TUI widgets and are stripped from      ', &
+         '   --help output unless accompanied by --verbose. Syntax:                       ', &
+         '                                                                                ', &
+         '        ․help [arg=]"NAME" key=val ...                                          ', &
+         '                                                                                ', &
+         '   * label="Text"        Box title shown in the TUI                             ', &
+         '   * description="Text"  Status-bar hint shown when field is focused            ', &
+         '   * choices="a,b,c"     Renders a dropdown selector instead of text box        ', &
+         '   * type="KIND"         Configures [ Pad ] (Ctrl+K) modal picker:              ', &
+         '                           "file"     -> File browser with glob filter          ', &
+         '                           "dir"      -> Directory browser                      ', &
+         '                           "date"     -> Calendar picker (YYYY-MM-DD)           ', &
+         '                           "datetime" -> Calendar + clock picker                ', &
+         '   * order=N             Display sort order (default: prototype order)          ', &
+         '   * secret=T            Masks input with "*" and hides from command bar        ', &
+         '   * readonly=T          Displays locked field (non-editable)                   ', &
+         '   * hide=T              Omits internal option from TUI and shell export        ', &
+         '   * arg="unnamed"       Customizes positional arguments (unnamed array)        ', &
+         '                                                                                ', &
+         '   If type="file"|"dir" any non-blank initial value in the prototype will be    ', &
+         '   treated as a prefix or a simple globbing pattern (using "*" to represent any ', &
+         '   string and "?" to represent any character). So "*.?90" would mean any file   ', &
+         '   having a three-character suffix ending in "90", for example.                 ', &
+         '                                                                                ', &
+         'BUILTIN OPTIONS (AUTOMATICALLY AVAILABLE TO CALLERS)                            ', &
+         '   -?, --post      Open interactive TUI form on /dev/tty                        ', &
+         '   -h, --help      Display help text (exit status 2)                            ', &
+         '   -v, --version   Display version info (exit status 2)                         ', &
+         '   -u, --usage     Display parsed option table (exit status 2)                  ', &
+         '                                                                                ', &
+         'BASH USAGE TEMPLATE                                                             ', &
+         '   #!/bin/bash                                                                  ', &
+         '   _opts=$(getargs "$@" <<\EOF                                                  ', &
+         '   -l F --title:t "My Report" -p 10,20,30 --infile:i "*.txt" --date "2026-12-16"', &
+         '   ․help                                                                        ', &
+         '   NAME                                                                         ', &
+         '      myscript - Example script using getargs                                   ', &
+         '   ․help arg="l"      label="Enable Feature" description="Toggle feature on/off"', &
+         '   ․help arg="title"  label="Report Title"   description="Header text"          ', &
+         '   ․help arg="p"      label="Coordinates"    description="X,Y,Z point"          ', &
+         '   ․help arg="infile" label="Input File" type="file"                            ', &
+         '   ․help arg="date" label="Run Date" type="date"                                ', &
+         ' EOF                                                                            ', &
+         ' )                                                                              ', &
+         ' _rc=$?                                                                         ', &
+         ' if (( _rc != 0 )); then                                                        ', &
+         ' [[ -n "$_opts" ]] && printf ''%s\n'' "$_opts"                                  ', &
+         ' exit $(( _rc == 2 ? 0 : _rc ))                                                 ', &
+         ' fi                                                                             ', &
+         ' eval "$_opts"                                                                  ', &
+         ' unset _opts _rc                                                                ', &
+         '                                                                                ', &
+         ' echo "l=$l title=$title p=(${p[*]}) infile=$infile date=$date"                 ', &
+         ' echo "positional=(${unnamed[*]})"                                              ', &
+         'PYTHON USAGE TEMPLATE                                                           ', &
+         '                                                                                ', &
+         'ENVIRONMENT VARIABLES                                                           ', &
+         '                                                                                ', &
+         '                                                                                ', &
+         '                                                                                ', &
+         'ADDITIONAL INFORMATION                                                          ', &
+         '                                                                                ', &
+         ' getargs(1) is normally run without options reading from a "here" document.     ', &
+         ' These following special options provide usage information and an extensive     ', &
+         ' input file sample that demonstrates nearly all getargs(1) features:            ', &
+         '                                                                                ', &
+         '     getargs --help  # displays usage information for the getargs(1) command    ', &
+         '     getargs --demo  # runs a demonstration input file                          ', &
+         '     getargs --demo --raw  # shows you the input used by --demo                 ', &
+         '     getargs --demo --format json # runs a demonstration outputting JSON        ', &
+         '                                                                                ', &
+         '                                                                                ', &
          '']
       help_text=doc
    end subroutine set_getargs_own_help
