@@ -884,7 +884,8 @@ contains
       if (key_code == KEY_UP) then
          if (scr%focused_idx >= 1 .and. scr%focused_idx <= n_form_widgets) then
             nxt = scr%focused_idx - 1
-            do while (nxt >= 1 .and. .not. scr%widgets(nxt)%item%focusable)
+            do while (nxt >= 1)
+               if (scr%widgets(nxt)%item%focusable) exit
                nxt = nxt - 1
             end do
             if (nxt >= 1) call select_argument_slot(nxt, move_focus=.true.)
@@ -893,7 +894,8 @@ contains
       else if (key_code == KEY_DOWN) then
          if (scr%focused_idx >= 1 .and. scr%focused_idx <= n_form_widgets) then
             nxt = scr%focused_idx + 1
-            do while (nxt <= n_form_widgets .and. .not. scr%widgets(nxt)%item%focusable)
+            do while (nxt <= n_form_widgets)
+               if (scr%widgets(nxt)%item%focusable) exit
                nxt = nxt + 1
             end do
             if (nxt <= n_form_widgets) call select_argument_slot(nxt, move_focus=.true.)
@@ -1117,7 +1119,8 @@ contains
       allocate(tmp(n))
       cnt = 0; i = 1; max_w = 1
       do while (i <= n)
-         do while (i <= n .and. line(i:i) == ' ')
+         do while (i <= n)
+            if (line(i:i) /= ' ') exit
             i = i + 1
          end do
          if (i > n) exit
@@ -1141,7 +1144,6 @@ contains
          arr(i) = trim(tmp(i))
       end do
    end subroutine split_tokens
-
 
    pure function quote_cli_str(s) result(q)
       character(len=*), intent(in)  :: s
@@ -1618,7 +1620,6 @@ contains
       if (id(1:1) >= '0' .and. id(1:1) <= '9') id = '_' // id
    end function sanitize_sh_ident
 
-
    pure function unquote_cli_str(s) result(out)
       character(len=*), intent(in)  :: s
       character(len=:), allocatable :: out
@@ -1628,13 +1629,15 @@ contains
          out = ''
          i = 2
          do while (i <= n - 1)
-            if (s(i:i) == '"' .and. i + 1 <= n - 1 .and. s(i+1:i+1) == '"') then
-               out = out // '"'
-               i = i + 2
-            else
-               out = out // s(i:i)
-               i = i + 1
+            if (s(i:i) == '"' .and. i + 1 <= n - 1) then
+               if (s(i+1:i+1) == '"') then
+                  out = out // '"'
+                  i = i + 2
+                  cycle
+               end if
             end if
+            out = out // s(i:i)
+            i = i + 1
          end do
       else
          out = s
@@ -1653,7 +1656,6 @@ contains
       call split_tokens(norm, arr)
    end subroutine split_csv_or_space
 
-
    subroutine tokenize_prototype(line, arr)
       character(len=*), intent(in)               :: line
       character(len=:), allocatable, intent(out) :: arr(:)
@@ -1668,7 +1670,8 @@ contains
       allocate(tmp(n))
       cnt = 0; i = 1; max_w = 1
       do while (i <= n)
-         do while (i <= n .and. (line(i:i) == ' ' .or. line(i:i) == '='))
+         do while (i <= n)
+            if (line(i:i) /= ' ' .and. line(i:i) /= '=') exit
             i = i + 1
          end do
          if (i > n) exit
@@ -1676,9 +1679,11 @@ contains
          start_p = i
          do while (i <= n)
             if (line(i:i) == '"') then
-               if (in_q .and. i + 1 <= n .and. line(i+1:i+1) == '"') then
-                  i = i + 2
-                  cycle
+               if (in_q .and. i + 1 <= n) then
+                  if (line(i+1:i+1) == '"') then
+                     i = i + 2
+                     cycle
+                  end if
                end if
                in_q = .not. in_q
             else if (.not. in_q .and. (line(i:i) == ' ' .or. line(i:i) == '=')) then
@@ -1695,7 +1700,6 @@ contains
          arr(i) = trim(tmp(i))
       end do
    end subroutine tokenize_prototype
-
 
    pure function join_csv_tokens(arr) result(res)
       character(len=*), intent(in)  :: arr(:)

@@ -6,32 +6,38 @@
 !
 program getargs
    use, intrinsic :: iso_fortran_env, only : stdin => input_unit, stdout => output_unit, stderr => error_unit
-   use M_TUI2, only : set_args, set_menu, lget, unnamed     ! use M_TUI2 set_args for the real prototype
+   use M_TUI2, only : set_args, set_menu, lget, sget, unnamed     ! use M_TUI2 set_args for the real prototype
    use M_tui,  only : cli2_tui_export_shell, stdin_is_tty
    implicit none
 
    character(len=:), allocatable :: command_prototype
    character(len=:), allocatable :: help_text(:)
+   character(len=32)             :: env_fmt
+   character(len=:), allocatable :: out_fmt
    integer                       :: i
    integer                       :: ier
+!===============================================================================
+   call get_environment_variable('GETARGS_FORMAT', env_fmt)
+   out_fmt = trim(adjustl(env_fmt))
+   if (len(out_fmt) == 0) out_fmt = 'bash'
 !===============================================================================
    ! If stdin is an interactive terminal (no heredoc or pipe) check for --help, --demo, --raw, ...
    if (stdin_is_tty() /= 0) then
       call set_getargs_own_help(help_text)
-      call set_args('--demo F --raw F ', help_text)
+      call set_args('--demo F --raw F --format:f "bash" ', help_text)
+      if (len_trim(sget('format')) > 0) out_fmt = trim(adjustl(sget('format')))
       call load_demo_spec(command_prototype, help_text)
       if(lget('raw'))then
          call set_args(command_prototype, help_text=help_text, cmd='--help --verbose')
          stop 2
       elseif(lget('demo'))then
          call set_args(command_prototype, help_text=help_text, cmd='-?')
-         ! output sample bash(1) declare statements for demo screen
-         call cli2_tui_export_shell(command_prototype, help_text, unit_num=stdout)
+         call cli2_tui_export_shell(command_prototype, help_text, unit_num=stdout, format=out_fmt)
          stop 2
       endif
    end if
-   !call set_menu(cli2_null_menu)
 !===============================================================================
+   !call set_menu(cli2_null_menu)
 !===============================================================================
 ! run based on user definition of a command supplemented by optional help
    ier = getline(command_prototype, lun=stdin)
@@ -44,7 +50,7 @@ program getargs
 
    call set_args(command_prototype, help_text=help_text)
 
-   call cli2_tui_export_shell(command_prototype, help_text, unit_num=stdout)
+   call cli2_tui_export_shell(command_prototype, help_text, unit_num=stdout, format=out_fmt)
 !===============================================================================
 
 contains
@@ -165,7 +171,7 @@ contains
          '   [.help DIRECTIVES AND HELP TEXT...]                                           ', &
          '   EOF                                                                           ', &
          '   )                                                                             ', &
-         '   getargs [--demo[--raw]]             # Interactive demo of all widget types    ', &
+         '   getargs [--demo[--raw] --format FORMAT] # Interactive demo of all widget types', &
          '                                                                                 ', &
          'DESCRIPTION                                                                      ', &
          '   getargs(1) reads a command prototype on line 1 of stdin and optional          ', &
@@ -182,7 +188,7 @@ contains
          '                                                                                 ', &
          'DOT-HELP (.help) NAMELIST ATTRIBUTES                                             ', &
          '   Lines starting with ".help" configure TUI widgets and are stripped from       ', &
-         '   --help output unless accompanied by --verbose. Syntax:                        ', & 
+         '   --help output unless accompanied by --verbose. Syntax:                        ', &
          '                                                                                 ', &
          '        ․help [arg=]"NAME" key=val ...                                           ', &
          '                                                                                 ', &
@@ -235,6 +241,11 @@ contains
          '                                                                                 ', &
          ' echo "l=$l title=$title p=(${p[*]}) infile=$infile date=$date"                  ', &
          ' echo "positional=(${unnamed[*]})"                                               ', &
+         'PYTHON USAGE TEMPLATE                                                            ', &
+         '                                                                                 ', &
+         'ENVIRONMENT VARIABLES                                                            ', &
+         '                                                                                 ', &
+         '                                                                                 ', &
          '                                                                                 ', &
          'ADDITIONAL INFORMATION                                                           ', &
          '                                                                                 ', &
@@ -245,6 +256,9 @@ contains
          '     getargs --help  # displays usage information for the getargs(1) command     ', &
          '     getargs --demo  # runs a demonstration input file                           ', &
          '     getargs --demo --raw  # shows you the input used by --demo                  ', &
+         '     getargs --demo --format json # runs a demonstration outputting JSON         ', &
+         '                                                                                 ', &
+         '                                                                                 ', &
          '']
       help_text=doc
    end subroutine set_getargs_own_help

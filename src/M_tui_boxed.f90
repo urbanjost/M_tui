@@ -874,7 +874,6 @@ contains
       integer                                    :: i, n, cnt, start_p, max_w
       logical                                    :: in_q
       character(len=256), allocatable            :: tmp(:)
-
       n = len_trim(line)
       if (n == 0) then
          allocate(character(len=0) :: arr(0))
@@ -883,7 +882,8 @@ contains
       allocate(tmp(n))
       cnt = 0; i = 1; max_w = 1
       do while (i <= n)
-         do while (i <= n .and. line(i:i) == ' ')
+         do while (i <= n)
+            if (line(i:i) /= ' ') exit
             i = i + 1
          end do
          if (i > n) exit
@@ -1278,13 +1278,15 @@ contains
          out = ''
          i = 2
          do while (i <= n - 1)
-            if (s(i:i) == '"' .and. i + 1 <= n - 1 .and. s(i+1:i+1) == '"') then
-               out = out // '"'
-               i = i + 2
-            else
-               out = out // s(i:i)
-               i = i + 1
+            if (s(i:i) == '"' .and. i + 1 <= n - 1) then
+               if (s(i+1:i+1) == '"') then
+                  out = out // '"'
+                  i = i + 2
+                  cycle
+               end if
             end if
+            out = out // s(i:i)
+            i = i + 1
          end do
       else
          out = s
@@ -1326,9 +1328,11 @@ contains
          start_p = i
          do while (i <= n)
             if (line(i:i) == '"') then
-               if (in_q .and. i + 1 <= n .and. line(i+1:i+1) == '"') then
-                  i = i + 2
-                  cycle
+               if (in_q .and. i + 1 <= n) then
+                  if (line(i+1:i+1) == '"') then
+                     i = i + 2
+                     cycle
+                  end if
                end if
                in_q = .not. in_q
             else if (.not. in_q .and. (line(i:i) == ' ' .or. line(i:i) == '=')) then
