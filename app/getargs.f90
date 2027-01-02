@@ -164,7 +164,7 @@ contains
 
    subroutine set_getargs_own_help(help_text)
       character(len=:),intent(out),allocatable :: help_text(:)
-      character(len=80), parameter             :: doc(*) = [character(len=80) :: &
+      character(len=90), parameter             :: doc(*) = [character(len=90) :: &
          !12345678901234567890123456789012345678901234567890123456789012345678901234567890
          'NAME                                                                            ', &
          '   getargs(1) - [M_tui]Command-line parser and interactive TUI for shell scripts', &

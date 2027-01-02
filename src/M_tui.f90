@@ -37,11 +37,15 @@ module M_tui
 
    ! Left-hand scrollable argument selector list
    type, extends(widget_t) :: arglist_t
-      type(ucs4_item_t), allocatable :: items(:)
-      integer                        :: selected = 1
-      integer                        :: scroll_offset = 0
-      logical                        :: dragging = .false.
+      type(ucs4_item_t), allocatable           :: items(:)
+      integer                                  :: selected        = 1
+      integer                                  :: scroll_offset   = 0
+      logical                                  :: dragging        = .false.
+      logical                                  :: searching       = .false.
+      logical                                  :: search_backward = .false.
+      character(kind=ucs4, len=:), allocatable :: search_query
    contains
+      procedure :: search_next  => al_search_next
       procedure :: handle_key   => al_handle_key
       procedure :: handle_mouse => al_handle_mouse
       procedure :: draw         => al_draw
@@ -67,53 +71,6 @@ module M_tui
    integer, save                         :: last_vis_slots  = 1
 
 contains
-
-   ! --- Left Argument Menu Methods ---
-   subroutine al_handle_key(this, key_code, handled)
-      class(arglist_t), intent(inout) :: this
-      integer, intent(in)             :: key_code
-      logical, intent(out)            :: handled
-      integer                         :: n, vis_rows, target_w
-
-      handled = .false.
-      if (.not. allocated(this%items)) return
-      n = size(this%items)
-      if (n == 0) return
-      vis_rows = max(1, this%height - 2)
-
-      select case(key_code)
-       case( KEY_UP )
-         this%selected = max(1, this%selected - 1)
-         call select_argument_slot(this%selected, move_focus=.false.)
-         handled = .true.
-       case( KEY_DOWN )
-         this%selected = min(n, this%selected + 1)
-         call select_argument_slot(this%selected, move_focus=.false.)
-         handled = .true.
-       case(KEY_PGUP)
-         this%selected = max(1, this%selected - vis_rows)
-         call select_argument_slot(this%selected, move_focus=.false.)
-         handled = .true.
-       case(KEY_PGDN)
-         this%selected = min(n, this%selected + vis_rows)
-         call select_argument_slot(this%selected, move_focus=.false.)
-         handled = .true.
-       case(KEY_ENTER,KEY_RIGHT)
-         target_w = this%selected
-         if (target_w >= 1 .and. target_w <= n_form_widgets) then
-            if (scr%widgets(target_w)%item%focusable) then
-               call scr%set_focus(target_w)
-            end if
-         end if
-         handled = .true.
-      end select
-
-      if (this%selected <= this%scroll_offset) then
-         this%scroll_offset = max(0, this%selected - 1)
-      else if (this%selected > this%scroll_offset + vis_rows) then
-         this%scroll_offset = this%selected - vis_rows
-      end if
-   end subroutine al_handle_key
 
 
    subroutine al_handle_mouse(this, mev, handled)
@@ -220,7 +177,169 @@ contains
          call buf%put_char(this%row + thumb_r, this%col + this%width - 2, char(int(z'2588'), ucs4), &
             fg=global_theme%focus_fg, bg=this%bg_color, bold=.true.)
       end if
+
+      if (this%searching .and. this%width > 8) then
+         block
+            character(kind=ucs4, len=1)              :: pfx
+            character(kind=ucs4, len=:), allocatable :: prompt_txt
+            pfx = merge(ucs4_"?", ucs4_"/", this%search_backward)
+            prompt_txt = ucs4_" " // pfx // this%search_query // ucs4_"_ "
+            if (len(prompt_txt) > this%width - 4) prompt_txt = prompt_txt(1:this%width-4)
+            call buf%put_string(this%row + this%height - 1, this%col + 2, prompt_txt, &
+               fg=global_theme%focus_fg, bg=this%bg_color, bold=.true., inverse=.true.)
+         end block
+      end if
+
    end subroutine al_draw
+
+   pure integer function index_nocase_ucs4(haystack, needle) result(pos)
+      character(kind=ucs4, len=*), intent(in) :: haystack, needle
+      integer                                 :: nh, nn, i, j, c1, c2
+      logical                                 :: match
+      pos = 0
+      nh = len(haystack); nn = len(needle)
+      if (nn == 0 .or. nn > nh) return
+      do i = 1, nh - nn + 1
+         match = .true.
+         do j = 1, nn
+            c1 = ichar(haystack(i+j-1:i+j-1))
+            c2 = ichar(needle(j:j))
+            if (c1 >= 65 .and. c1 <= 90) c1 = c1 + 32
+            if (c2 >= 65 .and. c2 <= 90) c2 = c2 + 32
+            if (c1 /= c2) then
+               match = .false.; exit
+            end if
+         end do
+         if (match) then
+            pos = i; return
+         end if
+      end do
+   end function index_nocase_ucs4
+
+   subroutine al_search_next(this, reverse, inclusive)
+      class(arglist_t), intent(inout) :: this
+      logical, intent(in)             :: reverse, inclusive
+      integer                         :: n, step, k, idx
+      if (.not. allocated(this%items) .or. .not. allocated(this%search_query)) return
+      if (len(this%search_query) == 0) return
+      n = size(this%items)
+      if (n == 0) return
+      step = merge(-1, 1, reverse)
+      do k = 0, n - 1
+         if (k == 0 .and. .not. inclusive) cycle
+         idx = mod(this%selected - 1 + k * step + n * n, n) + 1
+         if (index_nocase_ucs4(this%items(idx)%text, this%search_query) > 0) then
+            this%selected = idx
+            call select_argument_slot(this%selected, move_focus=.false.)
+            return
+         end if
+      end do
+   end subroutine al_search_next
+
+   ! --- Left Argument Menu Methods ---
+   subroutine al_handle_key(this, key_code, handled)
+      class(arglist_t), intent(inout) :: this
+      integer, intent(in)             :: key_code
+      logical, intent(out)            :: handled
+      integer                         :: n, vis_rows, half_page, qlen, target_w
+
+      handled = .false.
+      if (.not. allocated(this%items)) return
+      n = size(this%items)
+      if (n == 0) return
+      vis_rows  = max(1, this%height - 2)
+      half_page = max(1, vis_rows / 2)
+
+      ! --- Interactive / or ? Search Entry Mode ---
+      if (this%searching) then
+         handled = .true.
+         if (.not. allocated(this%search_query)) this%search_query = ucs4_""
+         qlen = len(this%search_query)
+         if (key_code == KEY_ESC) then
+            this%searching    = .false.
+            this%search_query = ucs4_""
+         else if (key_code == KEY_ENTER) then
+            this%searching = .false.
+            call this%search_next(reverse=this%search_backward, inclusive=.true.)
+         else if (key_code == 127 .or. key_code == 8) then
+            if (qlen > 0) then
+               this%search_query = this%search_query(1:qlen-1)
+               call this%search_next(reverse=this%search_backward, inclusive=.true.)
+            else
+               this%searching = .false.
+            end if
+         else if (key_code >= 32 .and. key_code /= 127) then
+            this%search_query = this%search_query // char(key_code, kind=ucs4)
+            call this%search_next(reverse=this%search_backward, inclusive=.true.)
+         end if
+         return
+      end if
+
+      select case (key_code)
+       case (KEY_DOWN, ichar('j'), ichar('J'), ichar('e'), 5)        ! j, e, Ctrl+E
+         this%selected = min(n, this%selected + 1)
+         call select_argument_slot(this%selected, move_focus=.false.)
+         handled = .true.
+       case (KEY_UP, ichar('k'), ichar('K'), ichar('y'), 25)         ! k, y, Ctrl+Y
+         this%selected = max(1, this%selected - 1)
+         call select_argument_slot(this%selected, move_focus=.false.)
+         handled = .true.
+       case (KEY_PGDN, KEY_SPACE, ichar('f'), ichar('F'), 6)         ! f, Space, Ctrl+F
+         this%selected = min(n, this%selected + vis_rows)
+         call select_argument_slot(this%selected, move_focus=.false.)
+         handled = .true.
+       case (KEY_PGUP, ichar('b'), ichar('B'), 2)                    ! b, Ctrl+B
+         this%selected = max(1, this%selected - vis_rows)
+         call select_argument_slot(this%selected, move_focus=.false.)
+         handled = .true.
+       case (ichar('d'), ichar('D'), 4)                              ! d, Ctrl+D
+         this%selected = min(n, this%selected + half_page)
+         call select_argument_slot(this%selected, move_focus=.false.)
+         handled = .true.
+       case (ichar('u'), ichar('U'), 21)                             ! u, Ctrl+U
+         this%selected = max(1, this%selected - half_page)
+         call select_argument_slot(this%selected, move_focus=.false.)
+         handled = .true.
+       case (KEY_HOME, ichar('g'))                                   ! g, Home
+         this%selected = 1
+         call select_argument_slot(this%selected, move_focus=.false.)
+         handled = .true.
+       case (KEY_END, ichar('G'))                                    ! G, End
+         this%selected = n
+         call select_argument_slot(this%selected, move_focus=.false.)
+         handled = .true.
+       case (ichar('/'))
+         this%searching       = .true.
+         this%search_backward = .false.
+         this%search_query    = ucs4_""
+         handled = .true.
+       case (ichar('?'))
+         this%searching       = .true.
+         this%search_backward = .true.
+         this%search_query    = ucs4_""
+         handled = .true.
+       case (ichar('n'))
+         call this%search_next(reverse=this%search_backward, inclusive=.false.)
+         handled = .true.
+       case (ichar('N'))
+         call this%search_next(reverse=(.not. this%search_backward), inclusive=.false.)
+         handled = .true.
+       case (KEY_ENTER, KEY_RIGHT)
+         target_w = this%selected
+         if (target_w >= 1 .and. target_w <= n_form_widgets) then
+            if (scr%widgets(target_w)%item%focusable) then
+               call scr%set_focus(target_w)
+            end if
+         end if
+         handled = .true.
+      end select
+
+      if (this%selected <= this%scroll_offset) then
+         this%scroll_offset = max(0, this%selected - 1)
+      else if (this%selected > this%scroll_offset + vis_rows) then
+         this%scroll_offset = this%selected - vis_rows
+      end if
+   end subroutine al_handle_key
 
    logical function is_slot_modified(slot_idx) result(mod_flag)
       integer, intent(in)           :: slot_idx

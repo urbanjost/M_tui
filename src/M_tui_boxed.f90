@@ -85,14 +85,14 @@ contains
       form_scroll    = 0
       show_more_btns = .false.
       abort_program  = .false.
-      !<<<<<<<<<<<<<<<<<<<<
-      ! Instead of |scr = screen_t()|, explicitly deallocate |scr%widgets| and |scr%prev_buf%cells| and reset scalar fields:
-      ! to completely avoids gfortran's polymorphic allocatable array assignment causing a segfault
-      ! scr = screen_t()
-      if (allocated(scr%widgets)) deallocate(scr%widgets)
-      if (allocated(scr%prev_buf%cells)) deallocate(scr%prev_buf%cells)
-      if (allocated(scr%curr_buf%cells)) deallocate(scr%curr_buf%cells)
-      !>>>>>>>>>>>>>>>>>>>>
+
+       if (allocated(scr%widgets)) deallocate(scr%widgets)
+       if (allocated(scr%prev_buf%cells)) deallocate(scr%prev_buf%cells)
+       if (allocated(scr%curr_buf%cells)) deallocate(scr%curr_buf%cells)
+       scr%focused_idx = 0
+       scr%view_row    = 0
+       scr%view_col    = 0
+       scr%running     = .false.
 
       call get_term_size(tr, tc)
       if (tr > 0) scr%term_rows = int(tr)
@@ -584,7 +584,8 @@ contains
                w%row = btn_r; w%col = 69; w%visible = s_vis; w%tab_stop = s_vis
             else
                f_idx = f_idx + 1
-               w%tab_stop = .true.
+                w%tab_stop = w%focusable
+
                if (f_idx > form_scroll .and. f_idx <= form_scroll + vis_slots) then
                   w%visible = .true.
                   w%row = r
@@ -638,33 +639,55 @@ contains
       end if
    end subroutine update_desc_box
 
-   subroutine on_tui_key(key_code, handled)
-      integer, intent(in)  :: key_code
-      logical, intent(out) :: handled
-      handled = .false.
-      if (key_code == KEY_UP) then
-         if (scr%focused_idx > 1 .and. scr%focused_idx <= n_form_widgets) then
-            call scr%set_focus(scr%focused_idx - 1)
-         end if
-         handled = .true.
-      else if (key_code == KEY_SLEFT .or. key_code == KEY_SRIGHT) then
-         call scroll_cmd_preview(merge(-10, 10, key_code == KEY_SLEFT))
-         handled = .true.
-      else if (key_code == KEY_DOWN) then
-         if (scr%focused_idx >= 1 .and. scr%focused_idx < n_form_widgets) then
-            call scr%set_focus(scr%focused_idx + 1)
-         end if
-         handled = .true.
-      else if (key_code == 11) then
-         call on_alt_input()
-         handled = .true.
-      else if (key_code == 20) then ! Ctrl+T -> Switch TUI style
-         switch_style_requested = .true.
-         call scr%quit()
-         handled = .true.
-      end if
-      call update_cmd_preview()
-   end subroutine on_tui_key
+    subroutine on_tui_key(key_code, handled)
+       integer, intent(in)  :: key_code
+       logical, intent(out) :: handled
+       integer              :: step, target_idx, half_p
+       handled = .false.
+       half_p  = max(1, last_vis_slots / 2)
+
+       if (scr%focused_idx >= 1 .and. scr%focused_idx <= n_form_widgets) then
+          step = 0
+          select case (key_code)
+           case (KEY_UP, ichar('k'), ichar('K'), ichar('y'), 25)
+             step = -1
+           case (KEY_DOWN, ichar('j'), ichar('J'), ichar('e'), 5)
+             step = 1
+           case (KEY_PGUP, ichar('b'), ichar('B'), 2)
+             step = -max(1, last_vis_slots)
+           case (KEY_PGDN, ichar('f'), ichar('F'), 6)
+             step = max(1, last_vis_slots)
+           case (ichar('u'), ichar('U'), 21)
+             step = -half_p
+           case (ichar('d'), ichar('D'), 4)
+             step = half_p
+           case (KEY_HOME, ichar('g'))
+             step = -(scr%focused_idx - 1)
+           case (KEY_END, ichar('G'))
+             step = n_form_widgets - scr%focused_idx
+          end select
+          if (step /= 0) then
+             target_idx = max(1, min(n_form_widgets, scr%focused_idx + step))
+             call scr%set_focus(target_idx)
+             call update_cmd_preview()
+             handled = .true.
+             return
+          end if
+       end if
+
+       if (key_code == KEY_SLEFT .or. key_code == KEY_SRIGHT) then
+          call scroll_cmd_preview(merge(-10, 10, key_code == KEY_SLEFT))
+          handled = .true.
+       else if (key_code == 11) then
+          call on_alt_input()
+          handled = .true.
+       else if (key_code == 20) then ! Ctrl+T -> Switch TUI style
+          switch_style_requested = .true.
+          call scr%quit()
+          handled = .true.
+       end if
+       call update_cmd_preview()
+    end subroutine on_tui_key
 
    subroutine on_tui_wheel(row, col, delta, handled)
       integer, intent(in)  :: row, col, delta
@@ -1075,23 +1098,20 @@ contains
    end subroutine launch_alt_input_for_focused
 
    !> Exports final M_CLI2 values as single-quoted bash `declare` lines.
-   subroutine cli2_tui_export_shell(prototype, help_text, unit_num, prefix)
+   subroutine cli2_tui_export_shell(prototype, help_text, unit_num, prefix, format)
       character(len=*), intent(in)           :: prototype
       character(len=*), intent(in), optional :: help_text(:)
       integer, intent(in), optional          :: unit_num
       character(len=*), intent(in), optional :: prefix
-
-      type(cli_spec_t)              :: spec
-      character(len=:), allocatable :: tokens(:), tok, kname, vstr
-      character(len=:), allocatable :: arr_vals(:)
-      integer                       :: i, n, cnt, u, colon_pos
-      logical                       :: lval
-
+      character(len=*), intent(in), optional :: format
+      type(cli_spec_t)                       :: spec
+      character(len=:), allocatable          :: tokens(:), tok, kname, vstr
+      character(len=:), allocatable          :: arr_vals(:)
+      integer                                :: i, n, cnt, u, colon_pos
+      logical                                :: lval
       u = merge(unit_num, output_unit, present(unit_num))
-
       call tokenize_prototype(prototype, tokens)
       n = size(tokens)
-
       cnt = 0
       i = 1
       do while (i <= n)
@@ -1105,7 +1125,6 @@ contains
             i = i + 1
          end if
       end do
-
       allocate(spec%args(cnt))
       cnt = 0
       i = 1
@@ -1122,11 +1141,9 @@ contains
             end if
             colon_pos = index(kname, ':')
             if (colon_pos > 0) kname = kname(1:colon_pos-1)
-
             spec%args(cnt)%name = kname
             vstr = ''
             if (i + 1 <= n) vstr = trim(adjustl(tokens(i + 1)))
-
             if (len(vstr) >= 2 .and. vstr(1:1) == '"' .and. vstr(len(vstr):len(vstr)) == '"') then
                spec%args(cnt)%kind = 'S'
                spec%args(cnt)%is_array = .false.
@@ -1147,7 +1164,6 @@ contains
             i = i + 1
          end if
       end do
-
       spec%cmd = 'getargs'
       if (allocated(unnamed)) then
          allocate(character(len=max(1, len(unnamed))) :: spec%unnamed(size(unnamed)))
@@ -1155,32 +1171,33 @@ contains
       else
          allocate(character(len=0) :: spec%unnamed(0))
       end if
-
       if (present(help_text)) then
          allocate(character(len=max(1, len(help_text))) :: spec%help(size(help_text)))
          spec%help = help_text
       else
          allocate(character(len=0) :: spec%help(0))
       end if
-
       call init_metadata(spec)
       if (size(spec%help) > 0) call parse_help_and_metadata(spec%help)
-
-      call cli2_tui_write_shell(spec, unit_num=u, prefix=prefix)
+      call cli2_tui_write_shell(spec, unit_num=u, prefix=prefix, format=format)
    end subroutine cli2_tui_export_shell
 
    !> Emits injection-safe bash `declare` statements from a populated cli_spec_t.
-   subroutine cli2_tui_write_shell(spec, unit_num, prefix)
+   subroutine cli2_tui_write_shell(spec, unit_num, prefix, format)
       type(cli_spec_t), intent(in)           :: spec
       integer, intent(in), optional          :: unit_num
       character(len=*), intent(in), optional :: prefix
-
-      integer                       :: u, i, k, j
-      character(len=:), allocatable :: pfx, var_name, raw_val, unq_val
-      character(len=:), allocatable :: tokens(:)
+      character(len=*), intent(in), optional :: format
+      integer                                :: u, i, k, j, vis_cnt, emitted
+      character(len=:), allocatable          :: pfx, fmt, var_name, raw_val, unq_val
+      character(len=:), allocatable          :: tokens(:)
 
       u   = merge(unit_num, output_unit, present(unit_num))
       pfx = merge(prefix, '', present(prefix))
+      fmt = 'bash'
+      if (present(format)) then
+         if (len_trim(format) > 0) fmt = trim(adjustl(format))
+      end if
 
       if (.not. allocated(meta)) then
          call init_metadata(spec)
@@ -1189,10 +1206,118 @@ contains
          end if
       end if
 
+      if (fmt == 'json' .or. fmt == 'JSON') then
+         vis_cnt = count(.not. meta%hide)
+         emitted = 0
+         write(u, '(A)') '{'
+         do i = 1, size(meta)
+            if (meta(i)%hide) cycle
+            emitted = emitted + 1
+            k = meta(i)%spec_idx
+            if (k == 0) then
+               var_name = sanitize_sh_ident(pfx // 'unnamed')
+               write(u, '(A)', advance='no') '  ' // json_quote(var_name) // ': ['
+               if (allocated(spec%unnamed)) then
+                  do j = 1, size(spec%unnamed)
+                     if (j > 1) write(u, '(A)', advance='no') ', '
+                     write(u, '(A)', advance='no') json_quote(trim(spec%unnamed(j)))
+                  end do
+               end if
+               write(u, '(A)') merge('],', '] ', emitted < vis_cnt)
+               cycle
+            end if
+            var_name = sanitize_sh_ident(pfx // trim(meta(i)%arg))
+            raw_val  = trim(adjustl(spec%args(k)%val))
+            if (spec%args(k)%is_array) then
+               if (meta(i)%ftype == TYPE_STR) then
+                  call split_tokens(unquote_cli_str(raw_val), tokens)
+               else
+                  call split_csv_or_space(raw_val, tokens)
+               end if
+               write(u, '(A)', advance='no') '  ' // json_quote(var_name) // ': ['
+               do j = 1, size(tokens)
+                  if (j > 1) write(u, '(A)', advance='no') ', '
+                  if (meta(i)%ftype == TYPE_STR) then
+                     write(u, '(A)', advance='no') json_quote(trim(tokens(j)))
+                  else if (meta(i)%ftype == TYPE_BOOL) then
+                     write(u, '(A)', advance='no') trim(merge('true ', 'false', &
+                        trim(tokens(j)) == 'T' .or. trim(tokens(j)) == 't'))
+                  else
+                     write(u, '(A)', advance='no') trim(tokens(j))
+                  end if
+               end do
+               write(u, '(A)') merge('],', '] ', emitted < vis_cnt)
+            else
+               if (meta(i)%ftype == TYPE_STR) then
+                  unq_val = json_quote(unquote_cli_str(raw_val))
+               else if (meta(i)%ftype == TYPE_BOOL) then
+                  unq_val = trim(merge('true ', 'false', raw_val == 'T' .or. raw_val == 't'))
+               else
+                  unq_val = raw_val
+               end if
+               write(u, '(A)') '  ' // json_quote(var_name) // ': ' // unq_val // &
+                  merge(',', ' ', emitted < vis_cnt)
+            end if
+         end do
+         write(u, '(A)') '}'
+         return
+      end if
+
+      if (fmt == 'toml' .or. fmt == 'TOML') then
+         do i = 1, size(meta)
+            if (meta(i)%hide) cycle
+            k = meta(i)%spec_idx
+            if (k == 0) then
+               var_name = sanitize_sh_ident(pfx // 'unnamed')
+               write(u, '(A)', advance='no') var_name // ' = ['
+               if (allocated(spec%unnamed)) then
+                  do j = 1, size(spec%unnamed)
+                     if (j > 1) write(u, '(A)', advance='no') ', '
+                     write(u, '(A)', advance='no') json_quote(trim(spec%unnamed(j)))
+                  end do
+               end if
+               write(u, '(A)') ']'
+               cycle
+            end if
+            var_name = sanitize_sh_ident(pfx // trim(meta(i)%arg))
+            raw_val  = trim(adjustl(spec%args(k)%val))
+            if (spec%args(k)%is_array) then
+               if (meta(i)%ftype == TYPE_STR) then
+                  call split_tokens(unquote_cli_str(raw_val), tokens)
+               else
+                  call split_csv_or_space(raw_val, tokens)
+               end if
+               write(u, '(A)', advance='no') var_name // ' = ['
+               do j = 1, size(tokens)
+                  if (j > 1) write(u, '(A)', advance='no') ', '
+                  if (meta(i)%ftype == TYPE_STR) then
+                     write(u, '(A)', advance='no') json_quote(trim(tokens(j)))
+                  else if (meta(i)%ftype == TYPE_BOOL) then
+                     write(u, '(A)', advance='no') trim(merge('true ', 'false', &
+                        trim(tokens(j)) == 'T' .or. trim(tokens(j)) == 't'))
+                  else
+                     write(u, '(A)', advance='no') trim(tokens(j))
+                  end if
+               end do
+               write(u, '(A)') ']'
+            else
+               if (meta(i)%ftype == TYPE_STR) then
+                  unq_val = json_quote(unquote_cli_str(raw_val))
+               else if (meta(i)%ftype == TYPE_BOOL) then
+                  unq_val = trim(merge('true ', 'false', raw_val == 'T' .or. raw_val == 't'))
+               else
+                  unq_val = raw_val
+               end if
+               write(u, '(A)') var_name // ' = ' // unq_val
+            end if
+         end do
+         return
+      end if
+
+      ! Default: bash declare statements
       do i = 1, size(meta)
          if (meta(i)%hide) cycle
          k = meta(i)%spec_idx
-
          if (k == 0) then
             var_name = sanitize_sh_ident(pfx // 'unnamed')
             write(u, '(A)', advance='no') 'declare -a ' // var_name // '=('
@@ -1205,10 +1330,8 @@ contains
             write(u, '(A)') ')'
             cycle
          end if
-
          var_name = sanitize_sh_ident(pfx // trim(meta(i)%arg))
          raw_val  = trim(adjustl(spec%args(k)%val))
-
          if (spec%args(k)%is_array) then
             if (meta(i)%ftype == TYPE_STR) then
                unq_val = unquote_cli_str(raw_val)
@@ -1234,6 +1357,27 @@ contains
          end if
       end do
    end subroutine cli2_tui_write_shell
+
+   pure function json_quote(s) result(out)
+      character(len=*), intent(in)  :: s
+      character(len=:), allocatable :: out
+      integer                       :: i, cp
+      out = '"'
+      do i = 1, len(s)
+         cp = iachar(s(i:i))
+         select case (cp)
+          case (34); out = out // '\"'
+          case (92); out = out // '\\'
+          case (8);  out = out // '\b'
+          case (9);  out = out // '\t'
+          case (10); out = out // '\n'
+          case (13); out = out // '\r'
+          case default
+            out = out // s(i:i)
+         end select
+      end do
+      out = out // '"'
+   end function json_quote
 
    pure function sh_single_quote(s) result(out)
       character(len=*), intent(in)  :: s
